@@ -94,7 +94,7 @@ function buildInst(src, list) {
     if (!c.isMesh) return;
     const im = new THREE.InstancedMesh(c.geometry, c.material, Ms.length);
     Ms.forEach((M, i) => im.setMatrixAt(i, new THREE.Matrix4().multiplyMatrices(M, c.matrixWorld)));
-    im.castShadow = c.castShadow; im.receiveShadow = true; im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere();
+    im.castShadow = c.castShadow; im.receiveShadow = true; im.userData.inst = src.uuid; im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere();
     top.add(im); MODELS.instanced++;
   });
   MODELS.onLoad?.();

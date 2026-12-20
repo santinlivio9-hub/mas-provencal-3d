@@ -26,12 +26,19 @@ const URLP = new URLSearchParams(location.search);
 if (URLP.get('cinema') === '1') document.body.classList.add('cinema');
 
 // ---------- rendu ----------
+// tone mapping : ACES par défaut ; ?tm=agx pour AgX (r160) avec étalonnage (saturation x1,25, contraste puissance 1,35)
+const TM = URLP.get('tm') === 'agx' ? 'agx' : 'aces';   // ACES gardé par défaut après comparaison (AgX plus terne à l'intérieur)
+const [AGX_SAT, AGX_POW, AGX_EXPO] = (URLP.get('agx') || '1.25,1.35,1.4').split(',').map(Number);
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('// v = agxLook(v, look);',
+  `float agxL = dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ); color = agxL + ${AGX_SAT.toFixed(3)} * ( color - agxL ); color = pow( max( color, 0.0 ), vec3( ${AGX_POW.toFixed(3)} ) );`);
+// exposition AgX : x1,4 le jour, x1,05 la nuit (sinon la nuit paraît plate et trop claire)
+const tmExpo = night => TM === 'agx' ? AGX_EXPO + (1.05 - AGX_EXPO) * night : 1;
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 const PR_MAX = Math.min(devicePixelRatio, isTouch ? 1.3 : 1.75);
 let PR = PR_MAX;
 renderer.setPixelRatio(PR);
 renderer.setSize(innerWidth, innerHeight);
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMapping = TM === 'agx' ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.85;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -135,7 +142,8 @@ function setHour(h, regenEnv = true) {
   setBakeDay(day);
   stars.material.opacity = night; moonLight.intensity = 0.32 * night;
   stars.visible = moon.visible = night > 0.02 && sky.visible;
-  renderer.toneMappingExposure = 0.82 + night * 0.35;
+  renderer.toneMappingExposure = (0.82 + night * 0.35) * tmExpo(night);
+  updateGlass(dir, day);
   scene.fog.color.setRGB(0.85 - night * 0.7, 0.88 - night * 0.7, 0.92 - night * 0.62);
   // éclairages du soir
   const lit = THREE.MathUtils.smoothstep(h, 19.3, 20.6) + (h < 7 ? 1 : 0);
@@ -193,6 +201,7 @@ function setQuality(q, toast) {
   document.querySelectorAll('[data-q]').forEach(b => b.classList.toggle('on', b.dataset.q === q));
   // oliviers détaillés (≈127 k triangles chacun) seulement en qualité haute
   MODELS.lodScale = q === 'haute' ? 1 : 0; MODELS.updateLOD?.(true);
+  for (const m of CONTACT) m.visible = q !== 'haute';
   if (toast) showToast(q === 'haute' ? 'Qualité haute' : 'Qualité standard (plus fluide)');
 }
 const fmtHour = h => `${Math.floor(h)} h ${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
@@ -277,6 +286,8 @@ async function init() {
   buildSite(G);
   prog(0.8, 'Mobilier…'); await tick();
   buildFurniture(G);
+  prog(0.86, 'Finitions…'); await tick();
+  setupGlass(); setupContact(); tuneFloors();
   prog(0.88, 'Lumière des pièces…'); await tick();
   const bk = bakeRooms({ ROOMS, OPENINGS, LVZ, isExterior, under, MAT });
   console.info(`Éclairage précalculé : ${bk.count} matériaux en ${bk.ms.toFixed(0)} ms`);
@@ -333,7 +344,7 @@ async function init() {
   $('loading').classList.add('done');
   setTimeout(() => $('loading').remove(), 700);
   renderer.shadowMap.needsUpdate = true;
-  window.__mas = { DBG, feeds, cullState: () => cullKey, scene, nav, setSpeed, moveVisit, tour, SEGS, grass: () => grass, KTX, stars, MODELS, setQuality, floorAt, collide, keys, setMode, teleport, setOrbitView, setHour, renderer, state, P, ROOM, camera, orbit, applyLevels, interactAt, INTER };
+  window.__mas = { GLASS, CONTACT, DBG, feeds, cullState: () => cullKey, scene, nav, setSpeed, moveVisit, tour, SEGS, grass: () => grass, KTX, stars, MODELS, setQuality, floorAt, collide, keys, setMode, teleport, setOrbitView, setHour, renderer, state, P, ROOM, camera, orbit, applyLevels, interactAt, INTER };
   loop();
 }
 const tick = () => new Promise(r => setTimeout(r, 0));
@@ -368,6 +379,100 @@ function applyCfg() {
     it.root.visible = !f.del;
   }
   for (const a of cfg.added) spawnAdded(a);
+  tuneFloors();
+}
+// reflets des sols : parquet et pierre claire un peu plus lisses, reflet de l'environnement dosé par pièce
+const FLOOR_ROUGH = { oak: 0.78, chevron: 0.78, dalle: 0.8 };
+const BRIGHT = new Set(['salon', 'cuisine', 'chambre', 'gym', 'mezz', 'invite', 'ch1', 'ch2']);
+function tuneFloors() {
+  for (const r of ROOMS) {
+    const m = r.mats?.floor; if (!m) continue;
+    const key = cfg.rooms[r.id]?.floor || r.floor;
+    m.roughness = FLOOR_ROUGH[key] || 1;
+    m.envMapIntensity = r.lv === -1 ? 0.3 : BRIGHT.has(r.id) ? 0.75 : 0.55;
+  }
+}
+// vitrages de façade : légère surexposition chaude du côté du soleil (matériau émissif faible qui suit l'heure)
+const GLASS = [];
+function setupGlass() {
+  const face = { S: [0, -1], N: [0, 1], W: [-1, 0], E: [1, 0] }, mats = {}, bb = new THREE.Box3(), c = new THREE.Vector3();
+  for (const k of ['rdc', 'et']) G[k].updateMatrixWorld(true);
+  for (const k of ['rdc', 'et']) G[k].traverse(o => {
+    if (!o.isMesh || o.material !== MAT.glass) return;
+    bb.setFromObject(o).getCenter(c); const x = c.x, y = -c.z;
+    const f = Math.abs(y) < 0.4 ? 'S' : Math.abs(y - 12) < 0.4 ? 'N' : Math.abs(x + 10) < 0.4 ? 'W' : Math.abs(x - 31) < 0.4 || (Math.abs(x - 24) < 0.4 && y > 6) ? 'E' : null;
+    if (!f) return;
+    if (!mats[f]) { const m = MAT.glass.clone(); m.emissive = new THREE.Color(0xffc98a); m.emissiveIntensity = 0; mats[f] = m; GLASS.push({ m, n: face[f] }); }
+    o.material = mats[f];
+  });
+}
+function updateGlass(dir, day) {
+  for (const g of GLASS) {
+    const d = Math.max(0, g.n[0] * dir.x + g.n[1] * -dir.z) * Math.min(1, Math.max(0, dir.y * 3));   // soleil face au vitrage, pas trop haut
+    g.m.emissiveIntensity = 2.6 * d * day;
+  }
+}
+// ombres de contact : tache floue sous chaque meuble et chaque modèle posé au sol (remplace l'occlusion ambiante sur mobile)
+let contactTex = null;
+const CONTACT = [];
+function contactTexture() {
+  if (contactTex) return contactTex;
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+  const g = x.createRadialGradient(32, 32, 4, 32, 32, 32); g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.55, 'rgba(0,0,0,0.6)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  return (contactTex = new THREE.CanvasTexture(c));
+}
+const contactMat = () => new THREE.MeshBasicMaterial({ map: contactTexture(), color: 0x000000, transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, toneMapped: false });
+// quads fusionnés en un seul maillage par groupe (un appel de dessin par pièce)
+function contactMesh(parent, boxes, floorY) {
+  if (!boxes.length) return null;
+  const pos = [], uv = [], idx = [];
+  for (const b of boxes) {
+    const w = (b.max.x - b.min.x) * 1.25 + 0.16, d = (b.max.z - b.min.z) * 1.25 + 0.16, cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2, y = (b.floor ?? floorY) + 0.006, n = pos.length / 3;
+    pos.push(cx - w / 2, y, cz - d / 2, cx + w / 2, y, cz - d / 2, cx + w / 2, y, cz + d / 2, cx - w / 2, y, cz + d / 2);
+    uv.push(0, 0, 1, 0, 1, 1, 0, 1); idx.push(n, n + 2, n + 1, n, n + 3, n + 2);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+  // les quads sont en coordonnées monde : on compense la transformation du parent
+  parent.updateMatrixWorld(true); g.applyMatrix4(new THREE.Matrix4().copy(parent.matrixWorld).invert());
+  const m = new THREE.Mesh(g, contactMat()); m.renderOrder = 1; m.castShadow = m.receiveShadow = false; m.name = 'ombres-contact';
+  parent.add(m); CONTACT.push(m); m.visible = quality !== 'haute';
+  return m;
+}
+const _cb = new THREE.Box3();
+function groundBox(o, floorY) {
+  _cb.makeEmpty();
+  o.updateMatrixWorld(true);
+  o.traverse(c => { if (c.isMesh && !c.isInstancedMesh && c.name !== 'ombres-contact' && c.material && !c.material.transparent) _cb.expandByObject(c); });
+  if (_cb.isEmpty()) return null;
+  const s = _cb.getSize(new THREE.Vector3());
+  if (_cb.min.y > floorY + 0.12 || s.y < 0.06 || Math.max(s.x, s.z) > 4 || Math.max(s.x, s.z) < 0.12) return null;   // accroché au mur, tapis, très grand ou minuscule
+  return _cb.clone();
+}
+function setupContact() {
+  for (const m of CONTACT) { m.parent?.remove(m); m.geometry.dispose(); }
+  CONTACT.length = 0;
+  for (const r of ROOMS) {
+    const fy = LVZ[r.lv], boxes = [];
+    for (const g of r.fg.children) { if (!g.userData.item || !g.visible) continue; const b = groundBox(g, fy); if (b) boxes.push(b); }
+    contactMesh(r.fg, boxes, fy);
+  }
+  // modèles 3D posés dans le jardin + copies instanciées (chaises, tabourets) : une tache par copie
+  const ext = [];
+  G.ext.traverse(o => { if (o.userData.glb && !o.parent?.userData.glb) { const b = groundBox(o, 0); if (b) ext.push(b); } });
+  contactMesh(G.ext, ext, 0);
+  for (const k of ['rdc', 'et', 'ss']) {
+    const byName = new Map();
+    for (const im of G[k].children) if (im.isInstancedMesh && im.userData.inst && im.count) (byName.get(im.userData.inst) || byName.set(im.userData.inst, []).get(im.userData.inst)).push(im);
+    const boxes = [];
+    for (const ims of byName.values()) for (let i = 0; i < ims[0].count; i++) {
+      const b = new THREE.Box3(), M = new THREE.Matrix4();
+      for (const im of ims) { im.geometry.computeBoundingBox(); im.getMatrixAt(i, M); M.premultiply(im.matrixWorld); b.union(im.geometry.boundingBox.clone().applyMatrix4(M)); }
+      const lv = b.min.y < -1 ? -1 : b.min.y > 2.5 ? 1 : 0, s = b.getSize(new THREE.Vector3());
+      if (b.min.y < LVZ[lv] + 0.12 && Math.max(s.x, s.z) < 2.5 && s.y > 0.2) { b.floor = LVZ[lv]; boxes.push(b); }
+    }
+    contactMesh(G[k], boxes, 0);
+  }
 }
 function spawnAdded(a) {
   if (!LIB[a.t] || !ROOM[a.room]) return;
@@ -664,7 +769,6 @@ function setupFeeds() {
 }
 let feedI = 0, frame = 0, feedT = 0;
 function renderFeedSet(list) {
-  const fog = scene.fog; scene.fog = null;
   const keys = ['ext', 'et', 'roof', 'rdc', 'ceil0'], vis = keys.map(k => G[k].visible), sv = sky.visible, ssv = G.ss.visible, csv = G.ceilSS.visible;
   for (const k of keys) G[k].visible = true; sky.visible = true; G.ss.visible = G.ceilSS.visible = false;
   FX.screens.forEach(m => m.visible = false);
@@ -672,7 +776,6 @@ function renderFeedSet(list) {
   FX.screens.forEach(m => m.visible = true);
   keys.forEach((k, i) => G[k].visible = vis[i]); sky.visible = sv; G.ss.visible = ssv; G.ceilSS.visible = csv;
   renderer.setRenderTarget(null);
-  scene.fog = fog;
 }
 function renderFeeds(dt) {
   if (!feeds.length || state.tour || state.mode !== 'visit' || cullKey !== 'ss' || lastRoom?.id !== 'garde') { feedT = 0; return; }
@@ -700,13 +803,15 @@ async function warmUp() {
   applyLevels();
   console.info(`Préchauffage du rendu : ${(performance.now() - t0).toFixed(0)} ms, ${renderer.info.programs.length} programmes`);
   // les modèles 3D arrivent ensuite : leurs shaders sont compilés en tâche de fond quand ils sont tous là
-  const wait = () => { if (MODELS.done < MODELS.total) return setTimeout(wait, 500); compileHidden(); };
+  const wait = () => { if (MODELS.done < MODELS.total) return setTimeout(wait, 500); setupContact(); compileHidden(); requestShadow(); };
   wait();
 }
 function compileHidden() {
   const keys = Object.keys(G), vis = keys.map(k => G[k].visible), fv = ROOMS.map(r => r.fg.visible);
   for (const k of keys) G[k].visible = true; for (const r of ROOMS) r.fg.visible = true;
   const p = renderer.compileAsync(scene, camera).catch(() => { });
+  // variantes « rendu vers texture » des caméras de surveillance (sans tone mapping)
+  if (feeds.length) { renderer.setRenderTarget(feeds[0].rt); renderer.compileAsync(scene, feeds[0].cam).catch(() => { }); renderer.setRenderTarget(null); }
   keys.forEach((k, i) => G[k].visible = vis[i]); ROOMS.forEach((r, i) => r.fg.visible = fv[i]);
   return p;
 }

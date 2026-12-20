@@ -54,18 +54,21 @@ function cypressGeo() {
   }
   return mergeGeometries(parts);
 }
-// cyprès très léger (≈ 100 triangles) pour le paysage et les haies lointaines
+// cyprès très léger (≈ 250 triangles au lieu de 1 464) pour le paysage et les haies lointaines :
+// fuseau à silhouette irrégulière, facettes et teintes variées pour garder l'aspect touffu
 function cypressFarGeo() {
-  const g = new THREE.CylinderGeometry(0.5, 0.5, 1, 7, 6, false); g.translate(0, 0.5, 0);
-  const p = g.attributes.position, col = new Float32Array(p.count * 3), r = rng(11), c = new THREE.Color();
+  const g = new THREE.CylinderGeometry(0.5, 0.5, 1, 9, 13, false); g.translate(0, 0.5, 0);
+  const p = g.attributes.position, r = rng(11);
   for (let i = 0; i < p.count; i++) {
-    const t = p.getY(i), rad = 0.62 * Math.sin(Math.min(1, (t + 0.08) * 1.15) * Math.PI) ** 0.8 + 0.06, j = 0.85 + r() * 0.3;
-    const x = p.getX(i), z = p.getZ(i), l = Math.hypot(x, z) || 1;
-    p.setXYZ(i, x / l * rad * j * 1.1, 0.4 + t * 7.2, z / l * rad * j * 1.1);
-    c.setHex([0x2c3f22, 0x34492a, 0x3b5230, 0x28381e][(r() * 4) | 0]); col.set([c.r, c.g, c.b], i * 3);
+    const t = p.getY(i), rad = 0.62 * Math.sin(Math.min(1, (t + 0.08) * 1.15) * Math.PI) ** 0.8 + 0.06;
+    const x = p.getX(i), z = p.getZ(i), l = Math.hypot(x, z) || 1, j = t > 0.97 ? 0.2 : 0.7 + r() * 0.6;
+    p.setXYZ(i, x / l * rad * j * 1.15, 0.4 + t * 7.2 + (r() - 0.5) * 0.25, z / l * rad * j * 1.15);
   }
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals();
-  return mergeGeometries([part(new THREE.CylinderGeometry(0.08, 0.13, 1.0, 5), 0, 0.5, 0, 1, 1, 1, 0, 0, 0x5b4a3a), g.toNonIndexed()].map(x => { x = x.index ? x.toNonIndexed() : x; for (const k of Object.keys(x.attributes)) if (!['position', 'normal', 'color'].includes(k)) x.deleteAttribute(k); return x; }));
+  const ng = g.toNonIndexed(); ng.computeVertexNormals();          // normales par face : facettes = touffes
+  const q = ng.attributes.position, col = new Float32Array(q.count * 3), c = new THREE.Color(), cols = [0x2c3f22, 0x34492a, 0x3b5230, 0x28381e, 0x415a34];
+  for (let i = 0; i < q.count; i += 3) { c.setHex(cols[(r() * cols.length) | 0]); for (let k = 0; k < 3; k++) col.set([c.r, c.g, c.b], (i + k) * 3); }
+  ng.setAttribute('color', new THREE.BufferAttribute(col, 3)); ng.deleteAttribute('uv');
+  return mergeGeometries([part(new THREE.CylinderGeometry(0.08, 0.13, 1.0, 5), 0, 0.5, 0, 1, 1, 1, 0, 0, 0x5b4a3a), ng]);
 }
 function planeTreeGeo() {
   const parts = [part(new THREE.CylinderGeometry(0.22, 0.32, 4.5, 8), 0, 2.25, 0, 1, 1, 1, 0, 0, 0xb5ad96)];
@@ -207,8 +210,8 @@ export function buildSite(G) {
   const hedge = [];
   for (let x = PROP[0] + 1.5; x < PROP[2] - 1; x += 2.3) { hedge.push([x, PROP[1] + 1.2, 0.75 + Math.random() * 0.2]); if (x < -11 || x > 1) hedge.push([x, PROP[3] - 1.2, 0.75 + Math.random() * 0.2]); }
   for (let y = PROP[1] + 3.5; y < PROP[3] - 2; y += 2.3) { hedge.push([PROP[0] + 1.2, y, 0.75 + Math.random() * 0.2]); hedge.push([PROP[2] - 1.2, y, 0.75 + Math.random() * 0.2]); }
-  // haie : version détaillée près de la maison, très légère au-delà de 30 m
-  const near = hedge.filter(([x, y]) => Math.hypot(x - 10, y - 4) < 30), farH = hedge.filter(([x, y]) => Math.hypot(x - 10, y - 4) >= 30);
+  // haie : version détaillée près de la maison, très légère au-delà de 38 m
+  const near = hedge.filter(([x, y]) => Math.hypot(x - 10, y - 4) < 38), farH = hedge.filter(([x, y]) => Math.hypot(x - 10, y - 4) >= 38);
   scatter(G.ext, cypressGeo(), near);
   scatter(G.ext, cypressFarGeo(), farH);
 
