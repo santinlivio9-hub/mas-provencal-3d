@@ -41,6 +41,7 @@ $('view').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.05, 4000);
 camera.rotation.order = 'YXZ';
+camera.layers.enable(2);            // calque 2 : oliviers détaillés (jamais rendus par les caméras de surveillance)
 scene.add(camera);
 
 const G = {};
@@ -89,7 +90,7 @@ function setShadowRes(n) {
   if (sun.shadow.mapSize.x === n) return;
   sun.shadow.mapSize.set(n, n);
   if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
-  renderer.shadowMap.needsUpdate = true;
+  requestShadow();
 }
 scene.fog = new THREE.Fog(0xd8e2ea, 700, 4200);
 
@@ -99,13 +100,23 @@ function sunFromHour(h) {
   const az = (62 + 236 * t) * D2R;            // depuis le nord, sens horaire
   return { el, az, dir: new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)).normalize() };
 }
+// ombres : toute demande passe par ici ; rien sous terre (ni dans l'escalier de cave), reprise 300 ms après la remontée
+let shadowDirty = false, shadowHold = 0, lastShadowFrame = -9;
+const shadowBlocked = () => (state.mode === 'visit' || state.tour) && (cullKey !== 'up' || performance.now() < shadowHold);
+function requestShadow() { shadowDirty = true; }
+let placePending = false, sunI = 0;
+function flushShadow() {
+  if (placePending && !shadowBlocked()) { placePending = false; placeShadow(); }
+  if (!shadowDirty || shadowBlocked() || frame - lastShadowFrame < 2) return;
+  shadowDirty = false; lastShadowFrame = frame; renderer.shadowMap.needsUpdate = true;
+}
 function placeShadow() {
-  if (cullKey.startsWith('ss') && state.mode === 'visit') return;
+  if (shadowBlocked()) { placePending = true; return; }     // sous terre : on ne déplace pas la projection d'une carte qu'on ne recalcule pas
   const s = shadowBox.size;
   sun.position.set(shadowBox.cx + sunDir.x * 90, Math.max(5, sunDir.y * 90), shadowBox.cy + sunDir.z * 90);
   sun.target.position.set(shadowBox.cx, 0, shadowBox.cy);
   const c = sun.shadow.camera; c.left = -s; c.right = s; c.top = s; c.bottom = -s; c.near = 1; c.far = 260; c.updateProjectionMatrix();
-  renderer.shadowMap.needsUpdate = true;
+  requestShadow();
 }
 let envTimer = 0;
 function setHour(h, regenEnv = true) {
@@ -116,8 +127,7 @@ function setHour(h, regenEnv = true) {
   const day = THREE.MathUtils.smoothstep(el / D2R, -4, 12);
   const warm = 1 - THREE.MathUtils.smoothstep(el / D2R, 2, 35);
   sun.color.setRGB(1, 1 - warm * 0.28, 1 - warm * 0.55);
-  sun.intensity = 3.4 * day;
-  sun.visible = day > 0.01;
+  sunI = 3.4 * day; sun.intensity = cullKey && cullKey !== 'up' ? 0 : sunI;   // pas de soleil sous terre
   hemi.intensity = 0.1 + 1.0 * day;
   hemi.color.setRGB(0.5 + 0.47 * day, 0.58 + 0.36 * day, 0.85 + 0.03 * day);
   const night = 1 - THREE.MathUtils.smoothstep(el / D2R, -6, 4);
@@ -277,20 +287,25 @@ async function init() {
   setQuality(quality);
   // modèles 3D : progression discrète, ombres recalculées à chaque arrivée
   let shT = 0;
-  MODELS.onLoad = () => { clearTimeout(shT); shT = setTimeout(() => { renderer.shadowMap.needsUpdate = true; }, 150); };
+  MODELS.onLoad = () => { clearTimeout(shT); shT = setTimeout(requestShadow, 150); };
   MODELS.onProgress = () => { const el = $('mdl'); if (!el) return; el.textContent = `Modèles 3D ${MODELS.done}/${MODELS.total}`; el.hidden = MODELS.done >= MODELS.total; };
   MODELS.onProgress();
   const hot = window.claude?.hot;
   if (hot) { hot.snapshot(() => ({ mode: state.mode, P: { ...P }, cam: camera.position.toArray(), tgt: orbit.target.toArray() })); }
   const resume = d => { if (!d || !d.mode) return; if (d.mode === 'visit') { Object.assign(P, d.P); setMode('visit'); } else { camera.position.fromArray(d.cam); orbit.target.fromArray(d.tgt); } };
   hot?.ready ? hot.ready(resume) : resume(hot?.data);
+  // shaders compilés et textures envoyées au GPU avant d'enlever l'écran de chargement (sous-sol compris)
+  prog(0.96, 'Préparation du rendu…');
+  await warmUp();
+  resumeAfterLoss();
   $('loading').classList.add('done');
   setTimeout(() => $('loading').remove(), 700);
   renderer.shadowMap.needsUpdate = true;
-  window.__mas = { scene, nav, setSpeed, moveVisit, tour, SEGS, grass: () => grass, KTX, stars, MODELS, setQuality, floorAt, collide, keys, setMode, teleport, setOrbitView, setHour, renderer, state, P, ROOM, camera, orbit, applyLevels, interactAt, INTER };
+  window.__mas = { DBG, feeds, cullState: () => cullKey, scene, nav, setSpeed, moveVisit, tour, SEGS, grass: () => grass, KTX, stars, MODELS, setQuality, floorAt, collide, keys, setMode, teleport, setOrbitView, setHour, renderer, state, P, ROOM, camera, orbit, applyLevels, interactAt, INTER };
   loop();
 }
 const tick = () => new Promise(r => setTimeout(r, 0));
+const DBG = { tourScale: 1 };
 let fireLight, grass = null;
 
 // ---------- appliquer la configuration ----------
@@ -343,7 +358,7 @@ function applyLevels() {
   for (const r of ROOMS) if (r.lv === 0) r.gCeil.children.forEach(c => { if (c.material === MAT.concrete) c.visible = lv === 'et'; });
   if (lv === 'et') { G.ceil0.visible = true; for (const r of ROOMS) if (r.lv === 0) r.gCeil.children.forEach(c => { c.visible = c.material === MAT.concrete; }); }
   else for (const r of ROOMS) if (r.lv === 0) r.gCeil.children.forEach(c => { c.visible = c.material !== MAT.concrete; });
-  renderer.shadowMap.needsUpdate = true;
+  requestShadow();
 }
 function followShadow(cx, cz, size) {
   if (Math.hypot(cx - shadowBox.cx, cz - shadowBox.cy) < size * 0.15 && size === shadowBox.size) return;
@@ -358,11 +373,11 @@ function setMode(m) {
   if (m === 'visit') {
     camera.fov = 68; camera.updateProjectionMatrix();
     setShadowRes(SHADOW_VISIT);
-    applyLevels(); followShadow(P.x, -P.y, VS);
+    setCull(''); applyLevels(); followShadow(P.x, -P.y, VS);
   } else {
     camera.fov = 55; camera.updateProjectionMatrix(); fill.intensity = 0;
     setShadowRes(SHADOW_ORBIT);
-    cullKey = ''; sky.visible = true; G.ext.visible = true; stars.visible = moon.visible = nightF > 0.02;
+    setCull(''); sky.visible = true; G.ext.visible = true; stars.visible = moon.visible = nightF > 0.02;
     applyLevels();
     camera.rotation.set(0, 0, 0);
   }
@@ -400,7 +415,12 @@ function collide(x, y, feet) {
   return [x, y];
 }
 let lastRoom = null, toastT = 0;
+const lastGood = { x: 9, y: 9, feet: 0 }; let badN = 0;
 function moveVisit(dt) {
+  // garde-fou : position invalide (NaN) ou plus de sol sous les pieds plusieurs images de suite -> dernière position valide
+  if (!Number.isFinite(P.x + P.y + P.feet + P.yaw + P.pitch) || floorAt(P.x, P.y, P.feet + 0.05) === null) {
+    if (++badN > 4 || !Number.isFinite(P.x + P.y + P.feet)) { Object.assign(P, lastGood); if (!Number.isFinite(P.yaw)) P.yaw = 0; if (!Number.isFinite(P.pitch)) P.pitch = 0; nav.vx = nav.vy = 0; badN = 0; }
+  } else { badN = 0; lastGood.x = P.x; lastGood.y = P.y; lastGood.feet = P.feet; }
   const f = (keys.f ? 1 : 0) - (keys.b ? 1 : 0) + joy.y, s = (keys.r ? 1 : 0) - (keys.l ? 1 : 0) + joy.x;
   const manual = Math.hypot(f, s) > 0.02;
   if (keys.tl) P.yaw -= dt * 1.6; if (keys.tr) P.yaw += dt * 1.6;
@@ -456,26 +476,41 @@ function moveVisit(dt) {
   if (goalRing.visible) { const k = 1 + 0.12 * Math.sin(performance.now() / 180); goalRing.scale.set(k, k, k); }
   // pièce courante
   const r = roomAt(P.x, P.y, P.feet + 0.5);
-  fill.intensity = r ? (r.lv === -1 ? 0.9 : 0.45) * (0.6 + 0.4 * (1 - sun.intensity / 3.4)) : 0;
-  if (r !== lastRoom) { lastRoom = r; showToast(r ? `${r.n} · ${LVN[r.lv]}` : 'Jardin'); }
+  fill.intensity = r ? (r.lv === -1 ? 0.9 : 0.45) * (0.6 + 0.4 * (1 - sunI / 3.4)) : 0;
+  if (r !== lastRoom) { lastRoom = r; showToast(r ? `${r.n} · ${LVN[r.lv]}` : 'Jardin'); saveResume(); }
   cullVisit();
   // ombres recalculées seulement après un déplacement de plus de 2 m (ou une porte animée, voir la boucle)
   if (Math.hypot(P.x - shadowBox.cx, -P.y - shadowBox.cy) > 2 || shadowBox.size !== VS) { shadowBox = { cx: P.x, cy: -P.y, size: VS }; placeShadow(); }
 }
 // en visite, on ne dessine que ce qui peut se voir depuis le niveau courant
-let cullKey = '';
+// trois états stables, avec hystérésis : 'up' (RDC, étage, dehors) · 'stair' (escalier de cave) · 'ss' (sous-sol)
+let cullKey = '', nearSS = false;
+const CAVE = [9.4, 7.9, 11.4, 12.2];          // emprise de l'escalier de cave (plan)
+const inCave = m => P.x > CAVE[0] - m && P.x < CAVE[2] + m && P.y > CAVE[1] - m && P.y < CAVE[3] + m;
 function cullVisit() {
-  const nearStair = P.x > 9.2 && P.x < 11.6 && P.y > 6.8 && P.y < 12.2;
-  const under = P.feet < -0.6;
-  const key = under ? (nearStair ? 'ss+' : 'ss') : (nearStair && P.feet < 1.5 ? 'up+' : 'up');
-  if (key === cullKey) return;
-  const wasUnder = cullKey.startsWith('ss');
-  cullKey = key;
-  G.ss.visible = under || nearStair; G.ceilSS.visible = G.ss.visible;
-  G.et.visible = !under || nearStair; G.roof.visible = !under; G.ext.visible = !under; G.ceil0.visible = !under;
-  sky.visible = !under;
-  stars.visible = moon.visible = !under && nightF > 0.02;
-  if (wasUnder && !under) renderer.shadowMap.needsUpdate = true;
+  let k = cullKey || (P.feet < -0.9 ? 'ss' : 'up');
+  if (k === 'up') { if (P.feet < -0.3 && inCave(0)) k = 'stair'; else if (P.feet < -0.9) k = 'ss'; }
+  else if (k === 'stair') { if (P.feet > -0.1) k = 'up'; else if (!inCave(0.3)) k = P.feet < -0.9 ? 'ss' : P.feet > -0.3 ? 'up' : 'stair'; }
+  else if (k === 'ss') { if (P.feet > -0.3) k = 'up'; else if (inCave(0)) k = 'stair'; }
+  // au RDC, près de la trémie : on laisse voir le haut de l'escalier de cave (hystérésis de 0,3 m)
+  if (k === 'up') {
+    const m = nearSS ? 0.3 : 0, n = P.x > 9.2 - m && P.x < 11.6 + m && P.y > 6.8 - m && P.y < 12.2 + m && P.feet < 1.5;
+    if (n !== nearSS) { nearSS = n; G.ss.visible = G.ceilSS.visible = n; }
+  }
+  if (k !== cullKey) setCull(k);
+}
+function setCull(k) {
+  const from = cullKey; cullKey = k;
+  if (!k) { nearSS = false; sun.intensity = sunI; return; }
+  const up = k === 'up', below = k === 'ss';
+  G.ss.visible = G.ceilSS.visible = !up || nearSS;
+  G.rdc.visible = true;
+  G.ceil0.visible = !below;
+  G.et.visible = G.roof.visible = G.ext.visible = sky.visible = up;
+  sun.intensity = up ? sunI : 0;
+  stars.visible = moon.visible = up && nightF > 0.02;
+  // remontée : une seule mise à jour des ombres, 300 ms plus tard
+  if (up && from && from !== 'up') { shadowHold = performance.now() + 300; shadowBox.size = -1; requestShadow(); }
 }
 function showToast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 1800); }
 
@@ -531,7 +566,7 @@ function interactAt(x, y) {
   ray.far = state.mode === 'visit' ? 15 : 300;
   const hits = ray.intersectObjects([G.ss, G.rdc, G.et, G.ext, G.roof], true).filter(h => visibleChain(h.object) && !(h.object.material?.transparent && h.object.material.opacity < 0.3 && !h.object.userData.interact));
   const h = hits[0]; if (!h) return;
-  if (h.object.userData.interact) { if (state.mode === 'visit' && h.distance > 7) return; h.object.userData.interact(); renderer.shadowMap.needsUpdate = true; showToast(h.object.userData.label || ''); }
+  if (h.object.userData.interact) { if (state.mode === 'visit' && h.distance > 7) return; h.object.userData.interact(); requestShadow(); showToast(h.object.userData.label || ''); }
   else if (state.mode === 'visit') walkTo(h);
   else if (state.mode === 'orbit') {
     // double usage : un clic sur une pièce en vue maquette propose d'y entrer
@@ -553,34 +588,92 @@ function walkTo(h) {
   goalRing.position.set(x, h.point.y + 0.015, -y); goalRing.visible = true;
 }
 
-// ---------- caméras de surveillance (rendu vers texture) ----------
+// ---------- caméras de surveillance (images fixes) ----------
+// rendues une fois pendant le chargement, puis une vue toutes les 5 s seulement dans la salle de garde
+// (jamais dans l'escalier ni pendant la visite guidée) ; les oliviers détaillés (calque 2) n'y sont jamais rendus
 const feeds = [];
 function setupFeeds() {
   const spots = [[-5, 39, 3.2, 180, -0.25], [6.4, -6.4, 2.8, 70, -0.2], [27, -19.5, 3, 315, -0.25], [12, 17.5, 3.2, 230, -0.3]];
   FX.screens.forEach((s, i) => {
-    const rt = new THREE.WebGLRenderTarget(320, 180, { colorSpace: THREE.SRGBColorSpace });
+    const rt = new THREE.WebGLRenderTarget(256, 144, { colorSpace: THREE.SRGBColorSpace });
     const cam = new THREE.PerspectiveCamera(70, 16 / 9, 0.1, 400); cam.rotation.order = 'YXZ';
     const [x, y, z, yaw, pitch] = spots[i % 4];
-    cam.position.set(x, z, -y); cam.rotation.set(pitch, -yaw * D2R, 0);
+    cam.position.set(x, z, -y); cam.rotation.set(pitch, -yaw * D2R, 0); cam.updateMatrixWorld();
     s.material = new THREE.MeshBasicMaterial({ map: rt.texture, color: 0xd8e8d8 });
-    feeds.push({ rt, cam });
+    feeds.push({ rt, cam, n: 0 });
   });
 }
-let feedI = 0, frame = 0, feedsReady = false;
-function renderFeeds() {
-  if (!feeds.length || state.mode !== 'visit' || P.feet > -1) return;
-  const first = !feedsReady; feedsReady = true;
-  if (!first && frame % 5) return;
+let feedI = 0, frame = 0, feedT = 0;
+function renderFeedSet(list) {
   const fog = scene.fog; scene.fog = null;
-  const vis = [G.ext.visible, G.et.visible, G.roof.visible, sky.visible];
-  G.ext.visible = G.et.visible = G.roof.visible = sky.visible = true;
+  const keys = ['ext', 'et', 'roof', 'rdc', 'ceil0'], vis = keys.map(k => G[k].visible), sv = sky.visible, ssv = G.ss.visible, csv = G.ceilSS.visible;
+  for (const k of keys) G[k].visible = true; sky.visible = true; G.ss.visible = G.ceilSS.visible = false;
   FX.screens.forEach(m => m.visible = false);
-  for (const f of first ? feeds : [feeds[feedI++ % feeds.length]]) { renderer.setRenderTarget(f.rt); renderer.render(scene, f.cam); }
+  for (const f of list) { renderer.setRenderTarget(f.rt); renderer.render(scene, f.cam); f.n++; }
   FX.screens.forEach(m => m.visible = true);
-  [G.ext.visible, G.et.visible, G.roof.visible, sky.visible] = vis;
+  keys.forEach((k, i) => G[k].visible = vis[i]); sky.visible = sv; G.ss.visible = ssv; G.ceilSS.visible = csv;
   renderer.setRenderTarget(null);
   scene.fog = fog;
 }
+function renderFeeds(dt) {
+  if (!feeds.length || state.tour || state.mode !== 'visit' || cullKey !== 'ss' || lastRoom?.id !== 'garde') { feedT = 0; return; }
+  feedT += dt; if (feedT < 5) return; feedT = 0;
+  renderFeedSet([feeds[feedI++ % feeds.length]]);
+}
+
+// ---------- préchauffage : shaders, textures, sous-sol ----------
+async function warmUp() {
+  const keys = Object.keys(G), vis = keys.map(k => G[k].visible);
+  for (const k of keys) G[k].visible = true; sky.visible = stars.visible = moon.visible = true;
+  const t0 = performance.now();
+  try { await renderer.compileAsync(scene, camera); } catch (e) { renderer.compile(scene, camera); }
+  // images des caméras de surveillance (une seule fois)
+  renderFeedSet(feeds);
+  // vues de l'escalier de cave et du sous-sol, masquées par l'écran de chargement (envoi des textures au GPU)
+  const cp = camera.position.clone(), cq = camera.quaternion.clone();
+  for (const k of ['et', 'roof', 'ext']) G[k].visible = false; sky.visible = stars.visible = moon.visible = false;
+  for (const [x, y, z, yaw] of [[10.4, 8.6, -0.6 + 1.62, 0], [15.8, 9.6, -2.8 + 1.62, 55], [22, 4, -2.8 + 1.62, 270]]) {
+    camera.position.set(x, z, -y); camera.rotation.set(-0.1, -yaw * D2R, 0); camera.updateMatrixWorld();
+    renderer.render(scene, camera);
+  }
+  camera.position.copy(cp); camera.quaternion.copy(cq);
+  keys.forEach((k, i) => G[k].visible = vis[i]); sky.visible = true; stars.visible = moon.visible = nightF > 0.02;
+  applyLevels();
+  console.info(`Préchauffage du rendu : ${(performance.now() - t0).toFixed(0)} ms, ${renderer.info.programs.length} programmes`);
+  // les modèles 3D arrivent ensuite : leurs shaders sont compilés en tâche de fond quand ils sont tous là
+  const wait = () => { if (MODELS.done < MODELS.total) return setTimeout(wait, 500); compileHidden(); };
+  wait();
+}
+function compileHidden() {
+  const keys = Object.keys(G), vis = keys.map(k => G[k].visible);
+  for (const k of keys) G[k].visible = true;
+  const p = renderer.compileAsync(scene, camera).catch(() => { });
+  keys.forEach((k, i) => G[k].visible = vis[i]);
+  return p;
+}
+
+// ---------- filet de sécurité : perte du contexte WebGL (iOS) ----------
+function saveResume(lost) {
+  try {
+    const d = { room: lastRoom?.id || null, x: P.x, y: P.y, feet: P.feet, yaw: P.yaw, visit: state.mode === 'visit' || state.tour, lost: !!lost };
+    sessionStorage.setItem(KEY + '-resume', JSON.stringify(d));
+  } catch (e) { }
+}
+function resumeAfterLoss() {
+  let d = null; try { d = JSON.parse(sessionStorage.getItem(KEY + '-resume') || 'null'); } catch (e) { }
+  if (!d || !d.lost) return;
+  try { sessionStorage.setItem(KEY + '-resume', JSON.stringify({ ...d, lost: false })); } catch (e) { }
+  if (!d.visit) return;
+  if (d.room && ROOM[d.room]) teleport(ROOM[d.room]);
+  else if (Number.isFinite(d.x) && Math.abs(d.feet) < 0.2) { Object.assign(P, { x: d.x, y: d.y, feet: 0, yaw: d.yaw || 0, pitch: -0.05 }); setMode('visit'); }
+  setTimeout(() => showToast('La 3D a été rechargée'), 900);
+}
+renderer.domElement.addEventListener('webglcontextlost', e => {
+  e.preventDefault();
+  saveResume(true);
+  const el = document.createElement('div'); el.id = 'lost'; el.textContent = 'Rechargement de la 3D…'; document.body.appendChild(el);
+  setTimeout(() => location.reload(), 1200);
+}, false);
 
 // ---------- mini-plan ----------
 const mm = $('mini'), mx = mm.getContext('2d');
@@ -621,7 +714,7 @@ const tour = createTour({
   caption: t => { const el = $('tourCap'); el.classList.remove('show'); void el.offsetWidth; el.textContent = t; el.classList.add('show'); },
   fade: a => { $('fade').style.opacity = a.toFixed(3); },
   progress: f => { $('tourProg').firstElementChild.style.width = (f * 100).toFixed(1) + '%'; },
-  onShadow: () => { renderer.shadowMap.needsUpdate = true; },
+  onShadow: () => requestShadow(),
   onStart: () => {
     if (state.mode !== 'visit') setMode('visit'); else { resetNav(); closeSheets(); }
     state.tour = true; document.body.classList.add('tour');
@@ -646,11 +739,12 @@ function tourFrame(dt) {
   const c = camera.position;
   P.x = c.x; P.y = -c.z; P.feet = c.y - 1.62;
   const r = roomAt(P.x, P.y, P.feet + 0.5);
-  fill.intensity = r ? (r.lv === -1 ? 0.9 : 0.45) * (0.6 + 0.4 * (1 - sun.intensity / 3.4)) : 0;
+  fill.intensity = r ? (r.lv === -1 ? 0.9 : 0.45) * (0.6 + 0.4 * (1 - sunI / 3.4)) : 0;
   lastRoom = r;
   cullVisit();
   const high = c.y > 7, size = high ? 46 : VS;
-  setShadowRes(high ? SHADOW_ORBIT : SHADOW_VISIT);
+  // une seule taille de carte d'ombres pendant toute la visite sur mobile (pas de réallocation en vol)
+  setShadowRes(high && !isTouch ? SHADOW_ORBIT : SHADOW_VISIT);
   if (Math.hypot(c.x - shadowBox.cx, c.z - shadowBox.cy) > (high ? 12 : 2) || shadowBox.size !== size) { shadowBox = { cx: c.x, cy: c.z, size }; placeShadow(); }
 }
 
@@ -660,7 +754,7 @@ function loop() {
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, clock.getDelta()), t = clock.elapsedTime;
   frame++;
-  if (state.tour) tourFrame(dt);
+  if (state.tour) tourFrame(dt * DBG.tourScale);
   else if (state.mode === 'visit') { moveVisit(dt); if (frame % 4 === 0) drawMini(); }
   else orbit.update();
   if (pendingTour && (MODELS.done >= MODELS.total || clock.elapsedTime > 60) && frame > 30) { pendingTour = false; tour.start(); }
@@ -672,7 +766,8 @@ function loop() {
     else a.cur += (a.target - a.cur) * Math.min(1, dt * 5);
     if (a.prop === 'ry') a.o.rotation.y = a.cur; else a.o.position.x = a.cur;
   }
-  if (moving && frame % 3 === 0) renderer.shadowMap.needsUpdate = true;
+  if (moving && frame % 3 === 0) requestShadow();
+  flushShadow();
   for (let i = 0; i < FX.flames.length; i++) { const f = FX.flames[i]; f.scale.y = 0.75 + Math.sin(t * 9 + i * 1.7) * 0.18 + Math.sin(t * 23 + i) * 0.1; f.scale.x = f.scale.z = 0.9 + Math.sin(t * 7 + i * 3) * 0.1; }
   if (fireLight) fireLight.intensity = 5 + Math.sin(t * 13) * 0.8 + Math.sin(t * 7.3) * 0.6;
   if (SITE.water) { MAT.water.normalMap.offset.set(t * 0.012, t * 0.008); }
@@ -682,15 +777,17 @@ function loop() {
   if (grass) grass.update(quality === 'haute' && (state.mode === 'visit' || state.tour), camera.position.x, -camera.position.z, camera.position.y, t);
   if (frame % 15 === 0) MODELS.updateLOD?.(false, camera.position);
   if (stats) renderer.info.reset();
-  renderFeeds();
+  renderFeeds(dt);
   if (quality === 'haute' && composer) composer.render(dt); else renderer.render(scene, camera);
-  perf(dt);
-  if (stats) statsFrame(dt);
+  // images/s mesurées en temps réel (dt est plafonné à 0,05 s, il ne peut pas servir à compter)
+  const now = performance.now(), rdt = Math.min(1, (now - lastNow) / 1000); lastNow = now;
+  perf(rdt);
+  if (stats) statsFrame(rdt);
 }
 // compteur de performance (?stats=1) : images/s, appels de dessin, triangles
 const stats = URLP.get('stats') === '1' ? document.getElementById('stats') : null;
 if (stats) { stats.hidden = false; renderer.info.autoReset = false; }
-let sAcc = 0, sN = 0;
+let sAcc = 0, sN = 0, lastNow = performance.now();
 function statsFrame(dt) {
   sAcc += dt; sN++;
   if (sAcc < 0.5) return;

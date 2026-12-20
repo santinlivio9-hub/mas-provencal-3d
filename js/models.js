@@ -117,6 +117,7 @@ export function modelInstLOD(parent, hi, lo, x, y, s, rotDeg, dist = 22) {
 function buildLOD(e, sHi, sLo) {
   const mk = src => { src.updateMatrixWorld(true); const out = []; src.traverse(c => { if (!c.isMesh) return; const im = new THREE.InstancedMesh(c.geometry, c.material, e.list.length); im.count = 0; im.castShadow = true; im.receiveShadow = true; e.parent.add(im); out.push({ im, base: c.matrixWorld.clone() }); MODELS.instanced++; }); return out; };
   e.sets = { hi: mk(sHi), lo: mk(sLo) };
+  for (const { im } of e.sets.hi) im.layers.set(2);      // calque 2 : jamais rendu par les caméras de surveillance
   e.near = null;
   MODELS.updateLOD?.(true);
 }

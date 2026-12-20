@@ -1,0 +1,7 @@
+{
+  "name": "mas-provencal-3d-tests",
+  "private": true,
+  "type": "module",
+  "scripts": { "escalier": "node escalier.mjs" },
+  "devDependencies": { "playwright": "^1.40.0" }
+}
