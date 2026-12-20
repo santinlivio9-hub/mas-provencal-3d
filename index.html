@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Mas provençal 3D</title>
+<meta name="claude:search" content="Maquette 3D interactive d'un grand mas provençal en pierre blonde avec jardin, piscine, terrasse sous pergola et paysage de collines. On tourne autour de la maison, on retire le toit, on affiche chaque niveau et on visite l'intérieur à la première personne. Chaque pièce se personnalise : couleurs des murs, sols, poutres, tissus, meubles déplaçables, et un curseur fait passer du jour au soir. Rendu réaliste dans le navigateur, façon configurateur ou visite virtuelle d'architecte.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--ink:#1e1d1b;--mute:#6b665e;--panel:rgba(255,255,255,.92);--line:rgba(30,29,27,.14);--acc:#2f5f8a}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:#cfd9e2;color:var(--ink);font:15px/1.4 Inter,system-ui,-apple-system,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:10px;min-height:44px;padding:0 14px}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.on,button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+#view{position:fixed;inset:0}
+#view canvas{display:block;width:100%;height:100%;touch-action:none}
+</style>
+</head>
+<body>
+<div id="view"></div>
+
+<style>
+#loading{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:linear-gradient(180deg,#e8d9c0,#d7c3a2 60%,#b9a27c);transition:opacity .6s}
+#loading.done{opacity:0;pointer-events:none}
+#loading .box{width:min(420px,86vw);text-align:left}
+#loading h1{font-size:clamp(32px,7vw,48px);line-height:1.05;margin:0 0 8px;font-weight:600;letter-spacing:-.01em}
+#loading p{margin:0 0 22px;color:#4a4339}
+.track{height:6px;background:rgba(0,0,0,.12);border-radius:6px;overflow:hidden}
+#bar{height:100%;width:2%;background:#1e1d1b;transition:width .3s}
+#loadMsg{margin-top:10px;font-size:14px;color:#4a4339}
+</style>
+<div id="loading"><div class="box"><h1>Mas provençal</h1><p>Maison sur mesure en pierre blonde, jardin et piscine, au pied des Alpilles. Premier chargement : environ 20 secondes.</p><div class="track"><div id="bar"></div></div><div id="loadMsg">Préparation…</div></div></div>
+
+<style>
+.top{position:fixed;left:0;right:0;top:0;z-index:10;display:flex;gap:8px;align-items:center;padding:max(10px,env(safe-area-inset-top)) 10px 10px;pointer-events:none;flex-wrap:wrap}
+.top>*{pointer-events:auto}
+.title{font-weight:600;font-size:16px;background:var(--panel);border-radius:10px;padding:0 12px;min-height:44px;display:flex;align-items:center;backdrop-filter:blur(8px)}
+.seg{display:flex;background:var(--panel);border-radius:12px;padding:3px;gap:2px;backdrop-filter:blur(8px)}
+.seg button{border:0;background:transparent;min-height:38px;padding:0 10px;border-radius:9px;font-size:14px}
+.seg button.on{background:var(--ink);color:#fff}
+#roofBtn{background:var(--panel);backdrop-filter:blur(8px);font-size:14px}
+body.visit .seg,body.visit #roofBtn{display:none}
+</style>
+<div class="top">
+  <div class="title">Mas provençal</div>
+  <div class="seg" role="group" aria-label="Niveaux">
+    <button data-lv="all" class="on">Tout</button><button data-lv="et">Étage</button><button data-lv="rdc">RDC</button><button data-lv="ss">Sous-sol</button>
+  </div>
+  <button id="roofBtn" aria-pressed="false">Retirer le toit</button>
+</div>
+
+<style>
+.dock{position:fixed;left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom));z-index:10;display:flex;gap:6px;background:var(--panel);padding:6px;border-radius:14px;backdrop-filter:blur(10px);box-shadow:0 6px 24px rgba(0,0,0,.18);max-width:calc(100vw - 16px);overflow-x:auto}
+.dock button{border:0;font-size:14px;white-space:nowrap;padding:0 12px}
+#modeBtn{background:var(--acc);color:#fff}
+body.visit .dock{bottom:max(12px,env(safe-area-inset-bottom))}
+.sheet{position:fixed;z-index:20;left:50%;transform:translateX(-50%);bottom:calc(max(12px,env(safe-area-inset-bottom)) + 66px);width:min(560px,calc(100vw - 16px));max-height:min(62vh,560px);overflow:auto;background:#fff;border-radius:16px;padding:16px;box-shadow:0 10px 40px rgba(0,0,0,.25);-webkit-user-select:auto;user-select:auto}
+.sheet h2{font-size:18px;margin:0 0 10px;display:flex;justify-content:space-between;align-items:center}
+.sheet h3{font-size:13px;margin:14px 0 8px;color:var(--mute);font-weight:500}
+.close{min-height:36px;padding:0 10px;font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.grid button{text-align:left;font-size:14px}
+.row{margin:12px 0}
+.row label{display:block;font-size:13px;color:var(--mute);margin-bottom:6px}
+select{width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:#fff;font-size:16px}
+.sws{display:flex;flex-wrap:wrap;gap:6px}
+.sw{width:44px;height:44px;padding:0;border-radius:50%;background:var(--c);border:2px solid #fff;box-shadow:0 0 0 1px var(--line)}
+.sw span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.sw.on{background:var(--c);border-color:#fff;box-shadow:0 0 0 3px var(--ink)}
+input[type=range]{width:100%;height:44px;accent-color:var(--ink)}
+.hours{display:flex;gap:6px;flex-wrap:wrap}
+.hint{font-size:13px;color:var(--mute);margin:8px 0 0}
+</style>
+<div class="dock">
+  <button id="modeBtn" aria-pressed="false">Visiter</button>
+  <button data-sheet="shRooms">Pièces</button>
+  <button data-sheet="shTime">Heure</button>
+  <button data-sheet="shCustom">Personnaliser</button>
+</div>
+
+<section class="sheet" id="shRooms" hidden>
+  <h2>Aller dans une pièce <button class="close">Fermer</button></h2>
+  <div id="roomList"></div>
+  <p class="hint">En visite : joystick ou ZQSD pour avancer, glisser pour regarder, toucher une porte, une baie, la bouteille dorée de la cave ou une cible pour l'actionner.</p>
+</section>
+
+<section class="sheet" id="shTime" hidden>
+  <h2>Heure de la journée <span id="hourVal">17 h 30</span> <button class="close">Fermer</button></h2>
+  <input type="range" id="hour" min="6.5" max="22.5" step="0.05" aria-label="Heure">
+  <div class="hours"><button data-h="8">Matin</button><button data-h="13">Midi</button><button data-h="17.5">Fin d'après-midi</button><button data-h="20.4">Coucher du soleil</button><button data-h="21.8">Soirée</button></div>
+  <p class="hint">Le soir, lampes, guirlandes de la pergola et spots de la piscine s'allument.</p>
+  <h3>Qualité d'affichage</h3>
+  <div class="hours"><button data-q="haute">Haute (ombres de contact)</button><button data-q="standard">Standard (plus fluide)</button></div>
+</section>
+
+<section class="sheet" id="shCustom" hidden>
+  <h2>Personnaliser <button class="close">Fermer</button></h2>
+  <div class="row"><label for="roomSel">Pièce</label><select id="roomSel"></select></div>
+  <div class="row" id="wallRow"><label>Murs (enduit à la chaux)</label><div class="sws" id="wallSw"></div></div>
+  <div class="row"><label for="floorSel">Sol</label><select id="floorSel"></select></div>
+  <div class="row"><label>Poutres</label><div class="sws" id="beamSw"></div></div>
+  <div class="row"><label>Tissus (canapés, lits)</label><div class="sws" id="fabSw"></div></div>
+  <div class="row" id="accRow" hidden><label>Couleur d'accent de la chambre</label><div class="sws" id="accSw"></div></div>
+  <h3>Mobilier</h3>
+  <button id="editBtn" aria-pressed="false">Sélectionner un meuble</button>
+  <div class="row"><label>Ajouter dans la pièce</label><div class="grid" id="libList"></div></div>
+  <h3>Cuisine et extérieur</h3>
+  <div class="row"><label>Meubles de cuisine</label><div class="sws" id="kitSw"></div></div>
+  <div class="row"><label>Volets</label><div class="sws" id="shutSw"></div></div>
+  <div class="row"><label>Tuiles</label><div class="sws" id="tileSw"></div></div>
+  <div class="row"><label>Menuiseries</label><div class="sws" id="frameSw"></div></div>
+  <div class="row"><label>Pierre des façades</label><div class="sws" id="stoneSw"></div></div>
+  <h3>Sauvegarde</h3>
+  <p class="hint">Vos choix sont gardés dans ce navigateur.</p>
+  <button id="resetBtn">Tout réinitialiser</button>
+</section>
+
+<style>
+#edit{position:fixed;z-index:15;right:10px;top:calc(max(10px,env(safe-area-inset-top)) + 60px);background:#fff;border-radius:14px;padding:10px;box-shadow:0 8px 30px rgba(0,0,0,.2);width:186px}
+#edit .t{font-weight:600;font-size:14px;margin:0 0 8px;text-transform:capitalize}
+#edit .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+#edit .pad button{padding:0;min-height:44px}
+#edit .r2{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:4px}
+#edit .r2 button{padding:0 6px;font-size:13px}
+#joy{position:fixed;z-index:12;left:max(18px,env(safe-area-inset-left));bottom:calc(max(12px,env(safe-area-inset-bottom)) + 72px);width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.28);border:2px solid rgba(255,255,255,.75);display:none;touch-action:none;backdrop-filter:blur(4px)}
+#knob{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.92);box-shadow:0 2px 8px rgba(0,0,0,.25)}
+body.visit #joy{display:block}
+#mini{position:fixed;z-index:11;right:10px;top:max(10px,env(safe-area-inset-top));width:150px;height:110px;border-radius:12px;background:rgba(255,255,255,.75);display:none;backdrop-filter:blur(6px)}
+body.visit #mini{display:block}
+#toast{position:fixed;z-index:30;left:50%;top:calc(max(10px,env(safe-area-inset-top)) + 58px);transform:translate(-50%,-8px);background:rgba(30,29,27,.86);color:#fff;padding:8px 14px;border-radius:20px;font-size:14px;opacity:0;transition:.25s;pointer-events:none;white-space:nowrap}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+.cross{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:rgba(255,255,255,.85);box-shadow:0 0 0 1px rgba(0,0,0,.35);z-index:9;display:none;pointer-events:none}
+body.visit .cross{display:block}
+#mdl{position:fixed;z-index:9;left:50%;transform:translateX(-50%);bottom:calc(max(12px,env(safe-area-inset-bottom)) + 66px);background:rgba(30,29,27,.72);color:#fff;font-size:13px;padding:5px 12px;border-radius:14px;pointer-events:none}
+#confirm{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:rgba(0,0,0,.35)}
+#confirm>div{background:#fff;border-radius:14px;padding:18px;width:min(340px,90vw)}
+#confirm p{margin:0 0 14px}
+#confirm .r2{display:flex;gap:8px;justify-content:flex-end}
+</style>
+<div id="edit" hidden>
+  <p class="t" id="selName">meuble</p>
+  <div class="pad">
+    <span></span><button data-a="up" aria-label="Avancer">↑</button><span></span>
+    <button data-a="left" aria-label="Gauche">←</button><button data-a="down" aria-label="Reculer">↓</button><button data-a="right" aria-label="Droite">→</button>
+  </div>
+  <div class="r2"><button data-a="rl">Pivoter ↺</button><button data-a="rr">Pivoter ↻</button><button data-a="del">Supprimer</button><button data-a="done">Terminé</button></div>
+</div>
+<div id="joy" aria-label="Joystick de déplacement"><div id="knob"></div></div>
+<canvas id="mini" aria-label="Mini-plan"></canvas>
+<div class="cross"></div>
+<div id="toast" role="status"></div>
+<div id="mdl" hidden>Modèles 3D</div>
+<div id="confirm" hidden><div><p>Réinitialiser toutes les couleurs, sols et meubles ?</p><div class="r2"><button id="confirmNo">Annuler</button><button id="confirmYes" class="on">Réinitialiser</button></div></div></div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>
