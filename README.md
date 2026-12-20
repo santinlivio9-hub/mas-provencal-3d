@@ -77,6 +77,34 @@ Durée mesurée (4 cœurs, 64 échantillons) : export ~2 min (page comprise ~5 m
 
 Pourquoi pas xatlas : les surfaces des pièces sont des boîtes ; un dépliage déterministe (sol, plafond, murs déroulés par côté, faces arrière dans une bande morte) donne des cartes sans recouvrement, calculées en ~10 ms au chargement, sans livrer de données d'UV.
 
+## Avant / après (passe 3)
+
+Captures 390×844, 15 h, même cadrage : [salon](docs/avant-apres/salon.jpg) · [cuisine](docs/avant-apres/cuisine.jpg) · [suite parentale](docs/avant-apres/suite.jpg) · [salle de bain](docs/avant-apres/sdb.jpg) · [home gym](docs/avant-apres/gym.jpg) · [extérieur, piscine](docs/avant-apres/piscine.jpg). « Avant » = version d'avant la passe 3 (commit 404af2c).
+
+Fluidité mesurée en vue mobile 390×844 sous Chromium avec rendu logiciel (SwiftShader, sans GPU), images par seconde, avant / après les lightmaps (phase 2) :
+
+| Vue | Avant | Après |
+|---|---|---|
+| Salon (15 h) | 1,49 | 1,47 |
+| Suite parentale | 3,37 | 3,29 |
+| Chambre 1 | 2,96 | 3,31 |
+| Cuisine | 2,86 | 3,28 |
+| Salon (nuit) | 1,41 | 1,47 |
+| Marche à l'intérieur | 2,90 | 3,05 (pire image 1,2 s → 0,8 s) |
+
+Le rendu logiciel est limité par le nombre de triangles (~3 M dans le salon), pas par l'éclairage : le gain y reste faible (+5 à +15 % dans les pièces moyennes). Sur un vrai GPU, la suppression des ombres temps réel et de la plupart des lampes à l'intérieur pèse davantage : à mesurer sur téléphone.
+
+Poids des lightmaps : **14,9 Mo** pour 28 pièces × 2 jeux (jour, soir), sous la limite de 25 Mo.
+
+À vérifier sur iPhone :
+- fluidité réelle à l'intérieur (compteur avec `?stats=1`) comparée à `?lm=0` ;
+- chargement des lightmaps KTX2 (pas de pièce noire ni de retour à l'éclairage temps réel) ;
+- rendu AgX : murs ni gris ni trop pâles, fenêtres juste un peu brûlées ; `?tm=aces` pour comparer ;
+- fondu jour / soir avec le curseur d'heure (pas de saut à 18-19 h) ;
+- grain et vignettage discrets, coupés avec « Réduire les animations » ;
+- profondeur de champ : seulement pendant la visite guidée en qualité haute (normalement absente sur iPhone) ;
+- voilages et verre : pas de scintillement en bougeant.
+
 ## Test de stabilité
 `tests/escalier.mjs` (Playwright) : 10 allers-retours dans l'escalier de cave, jonction des deux escaliers, 3 visites guidées accélérées ; vérifie l'absence d'erreur console, de perte du contexte WebGL, de position invalide, d'oscillation de l'affichage, et qu'aucune caméra de surveillance n'est rendue dans l'escalier ou en visite guidée.
 
@@ -89,6 +117,6 @@ cd tests && npm install && npm run escalier
 ## Structure
 - `index.html` : interface
 - `js/main.js` : rendu, navigation, interface · `vitrine.js` : intro vitrine · `look.js` : maquette blanche et couleurs calmées · `tour.js` : visite guidée · `lightmap.js` : éclairage précalculé (lightmaps Blender) · `bakeexport.js` : export pour le précalcul · `veg.js` : cyprès, lavande, herbe · `ktx.js` : chargeur KTX2 · `house.js` : murs, toits, escaliers · `furn.js` : mobilier · `site.js` : jardin et paysage · `tex.js` : textures et matériaux · `models.js` : chargement des modèles 3D · `geo.js` : utilitaires
-- `assets/tex` : textures PBR (KTX2 + WebP) · `assets/hdr` : panorama d'éclairage · `assets/models` : modèles GLB (meshopt ; versions KTX2 dans `ktx2/`) · `tools/` : scripts de conversion
+- `assets/tex` : textures PBR (KTX2 + WebP) · `assets/hdr` : panorama d'éclairage · `assets/models` : modèles GLB (meshopt ; versions KTX2 dans `ktx2/`) · `assets/lightmaps` : éclairage précalculé (KTX2) · `tools/` : scripts de conversion et de précalcul (`tools/bake/`) · `docs/avant-apres` : captures avant / après
 
 Three.js 0.160 et la police Cormorant Garamond (@fontsource) sont chargés depuis cdn.jsdelivr.net (voir `index.html`).
