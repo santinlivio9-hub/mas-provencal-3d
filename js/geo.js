@@ -150,3 +150,52 @@ export function blob(r, detail = 1, jitter = 0.25, seed = 1) {
   return m;
 }
 export { mergeGeometries };
+
+// ---------- textiles ----------
+// lisse les normales des sommets confondus (coutures de la boîte arrondie)
+export function smoothNormals(g) {
+  g.computeVertexNormals();
+  const p = g.attributes.position, n = g.attributes.normal, acc = new Map(), key = i => `${p.getX(i).toFixed(4)},${p.getY(i).toFixed(4)},${p.getZ(i).toFixed(4)}`;
+  for (let i = 0; i < p.count; i++) { const k = key(i), a = acc.get(k) || [0, 0, 0]; a[0] += n.getX(i); a[1] += n.getY(i); a[2] += n.getZ(i); acc.set(k, a); }
+  for (let i = 0; i < p.count; i++) { const a = acc.get(key(i)), L = Math.hypot(...a) || 1; n.setXYZ(i, a[0] / L, a[1] / L, a[2] / L); }
+  return g;
+}
+// coussin bombé et légèrement déformé (dessus gonflé, flancs arrondis, petits plis)
+export function puffyGeo(w, h, d, r, seed = 1, bulge = 0.35) {
+  const g = new RoundedBoxGeometry(w, h, d, 4, Math.min(r, w / 2, h / 2, d / 2) * 0.999);
+  const p = g.attributes.position, uv = g.attributes.uv, s = Math.max(w, h, d);
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * s, uv.getY(i) * s);
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const fx = Math.max(0, 1 - (2 * x / w) ** 2), fz = Math.max(0, 1 - (2 * z / d) ** 2), fy = Math.max(0, 1 - (2 * y / h) ** 2);
+    if (y > 0) y += bulge * h * fx * fz * (y / (h / 2));
+    else y -= 0.25 * bulge * h * fx * fz * (-y / (h / 2));
+    x *= 1 + 0.05 * fy * fz; z *= 1 + 0.05 * fy * fx;
+    y += 0.006 * Math.sin(x * 11 + seed) * Math.cos(z * 9 + seed * 2) * (y > 0 ? 1 : 0.3);
+    p.setXYZ(i, x, y, z);
+  }
+  return smoothNormals(g);
+}
+export function puffy(p, w, h, d, r, mat, x = 0, y = 0, z = 0, seed = 1, bulge) {
+  const m = mesh(puffyGeo(w, h, d, r, seed, bulge), mat); m.position.set(x, y, z); p && p.add(m); return m;
+}
+// passepoil : petit boudin suivant le pourtour arrondi d'un coussin, à la hauteur y (repère local du coussin)
+export function piping(p, w, d, r, y, mat, x = 0, yy = 0, z = 0, rad = 0.007) {
+  const pts = [], hw = w / 2 - r * 0.35, hd = d / 2 - r * 0.35, rc = r * 0.65;
+  const corners = [[hw - rc, hd - rc, 0], [-hw + rc, hd - rc, Math.PI / 2], [-hw + rc, -hd + rc, Math.PI], [hw - rc, -hd + rc, Math.PI * 1.5]];
+  for (const [cx, cz, a0] of corners) for (let k = 0; k <= 4; k++) { const a = a0 + k / 4 * Math.PI / 2; pts.push(new THREE.Vector3(cx + Math.cos(a) * rc, y, cz + Math.sin(a) * rc)); }
+  const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true, 'centripetal'), 48, rad, 5, true);
+  const m = mesh(tube, mat, false); m.position.set(x, yy, z); p && p.add(m); return m;
+}
+// tissu à double face à partir d'une grille déformée (plaid, couette)
+export function clothGeo(nu, nv, f) {
+  const g = new THREE.PlaneGeometry(1, 1, nu, nv), p = g.attributes.position, uv = g.attributes.uv;
+  for (let i = 0; i < p.count; i++) { const u = uv.getX(i), v = uv.getY(i); const [x, y, z, su, sv] = f(u, v); p.setXYZ(i, x, y, z); uv.setXY(i, su, sv); }
+  g.computeVertexNormals();
+  const back = g.clone(); const idx = back.index.array;
+  for (let i = 0; i < idx.length; i += 3) { const t = idx[i]; idx[i] = idx[i + 2]; idx[i + 2] = t; }
+  const bn = back.attributes.normal; for (let i = 0; i < bn.count; i++) bn.setXYZ(i, -bn.getX(i), -bn.getY(i), -bn.getZ(i));
+  // léger décalage de la face arrière vers l'intérieur
+  const bp = back.attributes.position; for (let i = 0; i < bp.count; i++) bp.setXYZ(i, bp.getX(i) - bn.getX(i) * 0.006, bp.getY(i) - bn.getY(i) * 0.006, bp.getZ(i) - bn.getZ(i) * 0.006);
+  return mergeGeometries([g, back]);
+}

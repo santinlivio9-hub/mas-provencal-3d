@@ -1,7 +1,10 @@
 // Modèles 3D photoréalistes (Poly Haven, CC0) chargés en arrière-plan
+// - version KTX2 (assets/models/ktx2/) en priorité, repli automatique sur le GLB d'origine (textures WebP)
+// - copies d'un même modèle regroupées en InstancedMesh (chaises, tabourets, oliviers)
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { KTX } from './ktx.js';
 
 const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
@@ -9,25 +12,30 @@ const cache = new Map();
 const queue = [];
 let active = 0;
 const MAX = 4;
-export const MODELS = { total: 0, done: 0, onLoad: null, onProgress: null };
+export const MODELS = { total: 0, done: 0, onLoad: null, onProgress: null, instanced: 0 };
 
-// les modèles sont stockés comme ressources de l'artefact : nom -> adresse
-let manifest = null;
-const manifestP = fetch('assets/models.json').then(r => r.json()).then(m => { manifest = m; }).catch(() => { manifest = {}; });
+// adresses particulières éventuelles (nom -> adresse) via window.MAS_MODELS ; sinon chemin standard
+const manifest = window.MAS_MODELS || {};
 function urlOf(name) { return manifest && manifest[name] ? manifest[name] : `assets/models/${name}.glb`; }
+function prepare(g) {
+  g.scene.traverse(o => {
+    if (!o.isMesh) return;
+    o.castShadow = true; o.receiveShadow = true;
+    const m = o.material;
+    if (m) { m.envMapIntensity = 0.8; if (m.transparent && m.opacity > 0.98) m.transparent = false; }
+  });
+  return g.scene;
+}
 function pump() {
-  if (!manifest) { manifestP.then(pump); return; }
+  if (KTX.on && KTX.loader) loader.setKTX2Loader(KTX.loader);
   while (active < MAX && queue.length) {
     const job = queue.shift(); active++;
-    loader.loadAsync(urlOf(job.name)).then(g => {
-      g.scene.traverse(o => {
-        if (!o.isMesh) return;
-        o.castShadow = true; o.receiveShadow = true;
-        const m = o.material;
-        if (m) { m.envMapIntensity = 0.8; if (m.transparent && m.opacity > 0.98) m.transparent = false; }
-      });
-      job.res(g.scene);
-    }).catch(e => { console.warn('modèle', job.name, e); job.rej(e); })
+    const useKtx = KTX.on && KTX.loader && !(manifest && manifest[job.name]);
+    const first = useKtx ? loader.loadAsync(`assets/models/ktx2/${job.name}.glb`).then(g => { KTX.used++; return g; })
+      .catch(e => { KTX.fallback++; console.info('KTX2 indisponible pour', job.name, '- repli WebP'); return loader.loadAsync(urlOf(job.name)); })
+      : loader.loadAsync(urlOf(job.name));
+    first.then(g => job.res(prepare(g)))
+      .catch(e => { console.warn('modèle', job.name, e); job.rej(e); })
       .finally(() => { active--; pump(); });
   }
 }
@@ -35,6 +43,10 @@ export function loadModel(name, priority = false) {
   if (!cache.has(name)) cache.set(name, new Promise((res, rej) => { (priority ? queue.unshift.bind(queue) : queue.push.bind(queue))({ name, res, rej }); pump(); }));
   return cache.get(name);
 }
+const localMatrix = (o = {}) => {
+  const s = o.s || 1;
+  return new THREE.Matrix4().compose(new THREE.Vector3(o.x || 0, o.y || 0, o.z || 0), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), o.ry || 0), new THREE.Vector3(o.sx || s, o.sy || s, o.sz || s));
+};
 // ajoute une copie du modèle dans le groupe g (coordonnées locales), quand il est prêt
 export function model(g, name, o = {}) {
   MODELS.total++;
@@ -52,3 +64,78 @@ export function model(g, name, o = {}) {
     MODELS.onLoad?.(m);
   }).catch(() => { }).finally(() => { MODELS.done++; MODELS.onProgress?.(); });
 }
+
+// ---------- copies instanciées ----------
+// toutes les copies d'un nom sont dessinées par un InstancedMesh par maillage du modèle (un appel de dessin par maillage)
+const INST = new Map();
+const topOf = o => { while (o.parent && o.parent.parent) o = o.parent; return o; };   // groupe de niveau (enfant direct de la scène)
+const visibleChain = o => { while (o) { if (!o.visible) return false; o = o.parent; } return true; };
+export function modelInst(g, name, o = {}) {
+  MODELS.total++; MODELS.onProgress?.();
+  let e = INST.get(name);
+  if (!e) {
+    e = { list: [] }; INST.set(name, e);
+    loadModel(name).then(src => buildInst(src, e.list)).catch(() => { })
+      .finally(() => { MODELS.done += e.list.length; MODELS.onProgress?.(); });
+  }
+  e.list.push({ g, o });
+}
+function buildInst(src, list) {
+  src.updateMatrixWorld(true);
+  const byTop = new Map();
+  for (const p of list) {
+    if (!p.g.parent || !visibleChain(p.g)) continue;     // meuble supprimé dans une ancienne sauvegarde
+    p.g.updateWorldMatrix(true, false);
+    const top = topOf(p.g); top.updateWorldMatrix(true, false);
+    const M = new THREE.Matrix4().copy(top.matrixWorld).invert().multiply(p.g.matrixWorld).multiply(localMatrix(p.o));
+    (byTop.get(top) || byTop.set(top, []).get(top)).push(M);
+  }
+  for (const [top, Ms] of byTop) src.traverse(c => {
+    if (!c.isMesh) return;
+    const im = new THREE.InstancedMesh(c.geometry, c.material, Ms.length);
+    Ms.forEach((M, i) => im.setMatrixAt(i, new THREE.Matrix4().multiplyMatrices(M, c.matrixWorld)));
+    im.castShadow = c.castShadow; im.receiveShadow = true; im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere();
+    top.add(im); MODELS.instanced++;
+  });
+  MODELS.onLoad?.();
+}
+
+// ---------- niveaux de détail instanciés (oliviers : modèle détaillé de près, allégé au loin) ----------
+const LODS = [];
+export function modelInstLOD(parent, hi, lo, x, y, s, rotDeg, dist = 22) {
+  let e = LODS.find(l => l.hi === hi && l.lo === lo && l.parent === parent);
+  if (!e) {
+    e = { hi, lo, parent, dist, list: [], sets: null, near: null };
+    LODS.push(e);
+    // chargement de la version légère d'abord (visible partout au départ), puis de la détaillée
+    MODELS.total += 2; MODELS.onProgress?.();
+    Promise.all([loadModel(lo), loadModel(hi)]).then(([sLo, sHi]) => buildLOD(e, sHi, sLo)).catch(() => { })
+      .finally(() => { MODELS.done += 2; MODELS.onProgress?.(); });
+  }
+  e.list.push(new THREE.Matrix4().compose(new THREE.Vector3(x, 0, -y), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotDeg * Math.PI / 180), new THREE.Vector3(s, s, s)));
+}
+function buildLOD(e, sHi, sLo) {
+  const mk = src => { src.updateMatrixWorld(true); const out = []; src.traverse(c => { if (!c.isMesh) return; const im = new THREE.InstancedMesh(c.geometry, c.material, e.list.length); im.count = 0; im.castShadow = true; im.receiveShadow = true; e.parent.add(im); out.push({ im, base: c.matrixWorld.clone() }); MODELS.instanced++; }); return out; };
+  e.sets = { hi: mk(sHi), lo: mk(sLo) };
+  e.near = null;
+  MODELS.updateLOD?.(true);
+}
+const tmpV = new THREE.Vector3(), tmpM = new THREE.Matrix4();
+MODELS.updateLOD = function (force, cam) {
+  if (cam) MODELS._cam = cam;
+  const c = MODELS._cam; if (!c) return;
+  let changed = false;
+  for (const e of LODS) {
+    if (!e.sets) continue;
+    const d = e.dist * (MODELS.lodScale ?? 1);
+    const near = e.list.map(M => tmpV.setFromMatrixPosition(M).distanceTo(c) < d);
+    if (!force && e.near && near.every((v, i) => v === e.near[i])) continue;
+    e.near = near; changed = true;
+    for (const [key, want] of [['hi', true], ['lo', false]]) for (const { im, base } of e.sets[key]) {
+      let n = 0;
+      e.list.forEach((M, i) => { if (near[i] === want) im.setMatrixAt(n++, tmpM.multiplyMatrices(M, base)); });
+      im.count = n; im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere();
+    }
+  }
+  if (changed) MODELS.onLoad?.();
+};

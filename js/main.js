@@ -8,16 +8,22 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { MODELS } from './models.js';
-import { buildTextures, MAT, T, FLOORS, WALLS, BEAMS, FABRICS, ACCENTS, KITCHEN, SHUTTERS, TILES, FRAMES, STONES, setFloor } from './tex.js';
-import { buildHouse, ROOMS, ROOM, SEGS, INTER, ANIM, STAIRS, stairZ, floorExists, roomAt, LVZ, inRect } from './house.js';
+import { buildTextures, MAT, T, setFloor } from './tex.js';
+import { buildHouse, ROOMS, ROOM, SEGS, INTER, ANIM, STAIRS, stairZ, floorExists, roomAt, LVZ, inRect, OPENINGS, isExterior, under } from './house.js';
+import { bakeRooms, setBakeDay } from './bake.js';
+import { createGrass } from './veg.js';
+import { initKTX, KTX } from './ktx.js';
 import { buildSite, SITE } from './site.js';
 import { buildFurniture, ITEMS, FX, LIB, item } from './furn.js';
 import { put, D2R } from './geo.js';
+import { createTour } from './tour.js';
 
 const $ = id => document.getElementById(id);
 const isTouch = matchMedia('(pointer:coarse)').matches;
 const LVN = { '-1': 'Sous-sol', 0: 'Rez-de-chaussée', 1: 'Étage' };
 const KEY = 'mas-provencal-v1';
+const URLP = new URLSearchParams(location.search);
+if (URLP.get('cinema') === '1') document.body.classList.add('cinema');
 
 // ---------- rendu ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -57,7 +63,34 @@ scene.add(sun, sun.target);
 const hemi = new THREE.HemisphereLight(0xf3eadc, 0xa48c68, 1.0); scene.add(hemi);
 const fill = new THREE.PointLight(0xfff1dc, 0, 9, 1.6); camera.add(fill);
 const sunDir = new THREE.Vector3();
+// nuit : ciel étoilé, lune et lumière lunaire bleutée
+const stars = (() => {
+  const n = 2000, p = new Float32Array(n * 3), c = new Float32Array(n * 3);
+  let sd = 9; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < n; i++) {
+    const u = r() * 2 * Math.PI, v = 0.04 + Math.pow(r(), 0.8) * 0.96, R = 2000, ch = Math.sqrt(1 - v * v);
+    p.set([Math.cos(u) * ch * R, v * R, Math.sin(u) * ch * R], i * 3);
+    const b = 0.35 + Math.pow(r(), 3) * 0.65, warm = r();
+    c.set([b * (0.9 + warm * 0.1), b * 0.95, b * (1.05 - warm * 0.15)], i * 3);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  const pts = new THREE.Points(g, new THREE.PointsMaterial({ size: 1.8, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, fog: false }));
+  pts.visible = false; pts.frustumCulled = false; pts.renderOrder = -1; scene.add(pts); return pts;
+})();
+const MOON_DIR = new THREE.Vector3(Math.sin(140 * D2R) * Math.cos(32 * D2R), Math.sin(32 * D2R), -Math.cos(140 * D2R) * Math.cos(32 * D2R));
+const moon = new THREE.Mesh(new THREE.SphereGeometry(16, 24, 12), new THREE.MeshBasicMaterial({ color: 0xf4f0e2, fog: false }));
+moon.visible = false; scene.add(moon);
+const moonLight = new THREE.DirectionalLight(0x9db2e8, 0); moonLight.position.copy(MOON_DIR).multiplyScalar(100); scene.add(moonLight);
+let nightF = 0, poolGlow = [];
 let shadowBox = { cx: 8, cy: -4, size: 60 };
+const VS = 6;                               // demi-cadrage des ombres en visite (≈12 m autour du joueur)
+const SHADOW_ORBIT = isTouch ? 2048 : 4096, SHADOW_VISIT = isTouch ? 1024 : 2048;
+function setShadowRes(n) {
+  if (sun.shadow.mapSize.x === n) return;
+  sun.shadow.mapSize.set(n, n);
+  if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+  renderer.shadowMap.needsUpdate = true;
+}
 scene.fog = new THREE.Fog(0xd8e2ea, 700, 4200);
 
 function sunFromHour(h) {
@@ -88,6 +121,10 @@ function setHour(h, regenEnv = true) {
   hemi.intensity = 0.1 + 1.0 * day;
   hemi.color.setRGB(0.5 + 0.47 * day, 0.58 + 0.36 * day, 0.85 + 0.03 * day);
   const night = 1 - THREE.MathUtils.smoothstep(el / D2R, -6, 4);
+  nightF = night;
+  setBakeDay(day);
+  stars.material.opacity = night; moonLight.intensity = 0.32 * night;
+  stars.visible = moon.visible = night > 0.02 && sky.visible;
   renderer.toneMappingExposure = 0.82 + night * 0.35;
   scene.fog.color.setRGB(0.85 - night * 0.7, 0.88 - night * 0.7, 0.92 - night * 0.62);
   // éclairages du soir
@@ -95,6 +132,9 @@ function setHour(h, regenEnv = true) {
   MAT.bulb.emissiveIntensity = lit * 4;
   MAT.shade.emissiveIntensity = lit * 0.55;
   for (const L of eveningLights) L.intensity = L.userData.base * lit;
+  // piscine : eau légèrement lumineuse et halos des spots à la surface
+  if (MAT.water) { MAT.water.emissive.setHex(0x0b6470); MAT.water.emissiveIntensity = lit * 0.55; }
+  for (const g of poolGlow) g.material.opacity = lit * 0.7;
   placeShadow();
   useHdr = hdrEnv && el / D2R > 7;
   if (useHdr) scene.environment = hdrEnv;
@@ -136,6 +176,8 @@ function setQuality(q, toast) {
   quality = q;
   try { localStorage.setItem(KEY + '-q', q); } catch (e) { }
   document.querySelectorAll('[data-q]').forEach(b => b.classList.toggle('on', b.dataset.q === q));
+  // oliviers détaillés (≈127 k triangles chacun) seulement en qualité haute
+  MODELS.lodScale = q === 'haute' ? 1 : 0; MODELS.updateLOD?.(true);
   if (toast) showToast(q === 'haute' ? 'Qualité haute' : 'Qualité standard (plus fluide)');
 }
 const fmtHour = h => `${Math.floor(h)} h ${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
@@ -156,7 +198,7 @@ function addLight(p, color, inten, dist, evening = true) {
 }
 
 // ---------- état de navigation ----------
-const state = { mode: 'orbit', level: 'all', roof: true, edit: false, sel: null };
+const state = { mode: 'orbit', level: 'all', roof: true, tour: false };
 const P = { x: 9, y: 9, feet: 0, yaw: 180 * D2R, pitch: -0.05, vz: 0 };
 const keys = {};
 const joy = { x: 0, y: 0, on: false };
@@ -184,6 +226,7 @@ async function init() {
   loadCfg();
   const bar = $('bar'), msg = $('loadMsg');
   const prog = (a, t) => { bar.style.width = (a * 100).toFixed(0) + '%'; if (t) msg.textContent = t; };
+  initKTX(renderer);
   prog(0.02, 'Textures (pierre, enduit, chêne, tuiles)…');
   await buildTextures(a => prog(0.02 + a * 0.5), renderer);
   prog(0.53, 'Éclairage naturel (HDRI)…'); await loadHdr();
@@ -193,11 +236,30 @@ async function init() {
   buildSite(G);
   prog(0.8, 'Mobilier…'); await tick();
   buildFurniture(G);
+  prog(0.88, 'Lumière des pièces…'); await tick();
+  const bk = bakeRooms({ ROOMS, OPENINGS, LVZ, isExterior, under, MAT });
+  console.info(`Éclairage précalculé : ${bk.count} matériaux en ${bk.ms.toFixed(0)} ms`);
+  grass = createGrass(G.ext, {
+    region: [-16, -24, 37, 18],
+    exclude: [[-10.6, -0.6, 31.6, 12.6], [13, -18.2, 27, -7.8], [6, -6, 17, -0.4], [17, -4, 24, -0.4], [0.6, -6.4, 6, -2.2], [-0.4, -1.6, 31.4, -0.4], [24.4, -1.8, 31.4, -0.4],
+      [-8, 12.4, -2, 42], [-10.8, 12.4, 12, 18], [16, -8, 18, -6], [-11.5, -3, 0.6, -1.6], [-14, -10, -12.6, -3], [24.4, 6.4, 27, 12.4], [27, -11, 28.6, -1.8], [27.7, -15.3, 33, -10.7], [-9.4, -6.5, -0.6, -2.4]],
+  });
+  // halos des spots de la piscine à la surface de l'eau
+  {
+    const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+    const gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(160,240,255,1)'); gr.addColorStop(0.35, 'rgba(90,210,235,0.45)'); gr.addColorStop(1, 'rgba(60,190,220,0)');
+    x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+    const tex = new THREE.CanvasTexture(c);
+    for (const sx of [17, 20, 23]) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.0), new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+      m.rotation.x = -Math.PI / 2; m.position.set(sx, -0.1, 15.3); m.renderOrder = 4; G.ext.add(m); poolGlow.push(m);
+    }
+  }
   prog(0.9, 'Lumières et ombres…'); await tick();
   // lumières : lampes du soir, cheminée, sous-sol (toujours allumé)
   for (const l of FX.lamps) addLight(l, 0xffb46a, 7, 9);
   addLight([SITE.lights.terrace[0], SITE.lights.terrace[1], SITE.lights.terrace[2]], 0xffc070, 10, 14);
-  addLight(SITE.lights.pool, 0x6fe0ff, 14, 12);
+  addLight(SITE.lights.pool, 0x6fe0ff, 22, 14);
   for (const a of FX.always) addLight(a.p, a.c, a.i, a.d, false);
   fireLight = addLight([FX.firePos[0], FX.firePos[1], FX.firePos[2]], 0xff8a3a, 6, 10, false);
   // caméras de surveillance
@@ -225,11 +287,11 @@ async function init() {
   $('loading').classList.add('done');
   setTimeout(() => $('loading').remove(), 700);
   renderer.shadowMap.needsUpdate = true;
-  window.__mas = { nav, setSpeed, moveVisit, MODELS, setQuality, floorAt, collide, keys, setMode, teleport, setOrbitView, setHour, renderer, state, P, ROOM, camera, orbit, applyLevels, interactAt, INTER };
+  window.__mas = { scene, nav, setSpeed, moveVisit, tour, SEGS, grass: () => grass, KTX, stars, MODELS, setQuality, floorAt, collide, keys, setMode, teleport, setOrbitView, setHour, renderer, state, P, ROOM, camera, orbit, applyLevels, interactAt, INTER };
   loop();
 }
 const tick = () => new Promise(r => setTimeout(r, 0));
-let fireLight;
+let fireLight, grass = null;
 
 // ---------- appliquer la configuration ----------
 function applyCfg() {
@@ -295,10 +357,12 @@ function setMode(m) {
   orbit.enabled = m === 'orbit';
   if (m === 'visit') {
     camera.fov = 68; camera.updateProjectionMatrix();
-    applyLevels(); followShadow(P.x, -P.y, 16);
+    setShadowRes(SHADOW_VISIT);
+    applyLevels(); followShadow(P.x, -P.y, VS);
   } else {
     camera.fov = 55; camera.updateProjectionMatrix(); fill.intensity = 0;
-    cullKey = ''; sky.visible = true; G.ext.visible = true;
+    setShadowRes(SHADOW_ORBIT);
+    cullKey = ''; sky.visible = true; G.ext.visible = true; stars.visible = moon.visible = nightF > 0.02;
     applyLevels();
     camera.rotation.set(0, 0, 0);
   }
@@ -311,7 +375,7 @@ function teleport(r) {
   P.x = v[0]; P.y = v[1]; P.feet = LVZ[r.lv]; P.yaw = v[2] * D2R; P.pitch = -0.08;
   resetNav();
   if (state.mode !== 'visit') setMode('visit');
-  followShadow(P.x, -P.y, 16);
+  followShadow(P.x, -P.y, VS);
   closeSheets();
 }
 
@@ -395,7 +459,8 @@ function moveVisit(dt) {
   fill.intensity = r ? (r.lv === -1 ? 0.9 : 0.45) * (0.6 + 0.4 * (1 - sun.intensity / 3.4)) : 0;
   if (r !== lastRoom) { lastRoom = r; showToast(r ? `${r.n} · ${LVN[r.lv]}` : 'Jardin'); }
   cullVisit();
-  if (Math.hypot(P.x - shadowBox.cx, -P.y - shadowBox.cy) > 5) followShadow(P.x, -P.y, 16);
+  // ombres recalculées seulement après un déplacement de plus de 2 m (ou une porte animée, voir la boucle)
+  if (Math.hypot(P.x - shadowBox.cx, -P.y - shadowBox.cy) > 2 || shadowBox.size !== VS) { shadowBox = { cx: P.x, cy: -P.y, size: VS }; placeShadow(); }
 }
 // en visite, on ne dessine que ce qui peut se voir depuis le niveau courant
 let cullKey = '';
@@ -409,6 +474,7 @@ function cullVisit() {
   G.ss.visible = under || nearStair; G.ceilSS.visible = G.ss.visible;
   G.et.visible = !under || nearStair; G.roof.visible = !under; G.ext.visible = !under; G.ceil0.visible = !under;
   sky.visible = !under;
+  stars.visible = moon.visible = !under && nightF > 0.02;
   if (wasUnder && !under) renderer.shadowMap.needsUpdate = true;
 }
 function showToast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 1800); }
@@ -416,15 +482,17 @@ function showToast(t) { const el = $('toast'); el.textContent = t; el.classList.
 // ---------- entrées ----------
 const KM = { KeyW: 'f', KeyZ: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', KeyQ: 'l', KeyD: 'r', ArrowLeft: 'tl', ArrowRight: 'tr', ShiftLeft: 'run', ShiftRight: 'run' };
 const SPK = { Digit1: 0.5, Digit2: 1, Digit3: 2, Numpad1: 0.5, Numpad2: 1, Numpad3: 2 };
-addEventListener('keydown', e => { if (e.target.closest('input,select,textarea')) return; if (SPK[e.code] && !e.repeat) setSpeed(SPK[e.code], true); const k = KM[e.code]; if (k) { keys[k] = true; if (state.mode === 'visit') e.preventDefault(); } if (e.code === 'KeyE' && state.mode === 'visit') interactAt(innerWidth / 2, innerHeight / 2); });
+addEventListener('keydown', e => { if (e.target.closest('input,select,textarea')) return;
+  if (state.tour) { if (e.code === 'Space') { tour.setPaused(!tour.state.paused); e.preventDefault(); } if (e.code === 'Escape') tour.stop(); return; }
+  if (SPK[e.code] && !e.repeat) setSpeed(SPK[e.code], true); const k = KM[e.code]; if (k) { keys[k] = true; if (state.mode === 'visit') e.preventDefault(); } if (e.code === 'KeyE' && state.mode === 'visit') interactAt(innerWidth / 2, innerHeight / 2); });
 addEventListener('keyup', e => { const k = KM[e.code]; if (k) keys[k] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 const cv = renderer.domElement;
 let drag = null;
-cv.addEventListener('pointerdown', e => { drag = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now() }; if (state.mode === 'visit') cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointerdown', e => { if (state.tour) { drag = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now(), tour: true }; return; } drag = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now() }; if (state.mode === 'visit') cv.setPointerCapture(e.pointerId); });
 cv.addEventListener('pointermove', e => {
   if (!drag || drag.id !== e.pointerId) return;
-  if (state.mode === 'visit') {
+  if (state.mode === 'visit' && !drag.tour) {
     const k = e.pointerType === 'mouse' ? 0.0034 : 0.0055;
     nav.look.yaw += (e.clientX - drag.x) * k;
     nav.look.pitch = Math.max(-1.3 - P.pitch, Math.min(1.3 - P.pitch, nav.look.pitch - (e.clientY - drag.y) * k));
@@ -434,8 +502,8 @@ cv.addEventListener('pointermove', e => {
 cv.addEventListener('pointerup', e => {
   if (!drag || drag.id !== e.pointerId) return;
   const moved = Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy), dtp = performance.now() - drag.t;
-  drag = null;
-  if (moved < 7 && dtp < 400) interactAt(e.clientX, e.clientY);
+  const wasTour = drag.tour; drag = null;
+  if (moved < 7 && dtp < 400) { if (wasTour) { if (state.tour) tour.setPaused(!tour.state.paused); } else interactAt(e.clientX, e.clientY); }
 });
 cv.addEventListener('pointercancel', () => { drag = null; });
 // joystick
@@ -463,11 +531,6 @@ function interactAt(x, y) {
   ray.far = state.mode === 'visit' ? 15 : 300;
   const hits = ray.intersectObjects([G.ss, G.rdc, G.et, G.ext, G.roof], true).filter(h => visibleChain(h.object) && !(h.object.material?.transparent && h.object.material.opacity < 0.3 && !h.object.userData.interact));
   const h = hits[0]; if (!h) return;
-  if (state.edit) {
-    let o = h.object; while (o && !o.userData.item) o = o.parent;
-    if (o) select(o.userData.item); else select(null);
-    return;
-  }
   if (h.object.userData.interact) { if (state.mode === 'visit' && h.distance > 7) return; h.object.userData.interact(); renderer.shadowMap.needsUpdate = true; showToast(h.object.userData.label || ''); }
   else if (state.mode === 'visit') walkTo(h);
   else if (state.mode === 'orbit') {
@@ -548,15 +611,59 @@ function drawMini() {
   mx.restore();
 }
 
+// ---------- visite guidée ----------
+let pendingTour = URLP.get('tour') === '1';
+const tour = createTour({
+  camera, INTER, ANIM,
+  getHour: () => cfg.hour,
+  setHour: (h, regen) => { setHour(h, regen); $('hour').value = h; },
+  regenEnv: () => regenEnvMap(),
+  caption: t => { const el = $('tourCap'); el.classList.remove('show'); void el.offsetWidth; el.textContent = t; el.classList.add('show'); },
+  fade: a => { $('fade').style.opacity = a.toFixed(3); },
+  progress: f => { $('tourProg').firstElementChild.style.width = (f * 100).toFixed(1) + '%'; },
+  onShadow: () => { renderer.shadowMap.needsUpdate = true; },
+  onStart: () => {
+    if (state.mode !== 'visit') setMode('visit'); else { resetNav(); closeSheets(); }
+    state.tour = true; document.body.classList.add('tour');
+    camera.fov = 62; camera.updateProjectionMatrix();
+    $('tourPause').textContent = 'Pause'; $('tourPause').hidden = false; $('tourAgain').hidden = true;
+  },
+  onStop: () => {
+    state.tour = false; document.body.classList.remove('tour'); $('fade').style.opacity = 0;
+    // on reste en visite si la caméra est près d'un sol, sinon retour à la vue maquette
+    const c = camera.position, x = c.x, y = -c.z, feet = c.y - 1.62, fz = floorAt(x, y, feet + 0.3);
+    if (fz !== null && Math.abs(fz - feet) < 0.5) {
+      const d = new THREE.Vector3(); camera.getWorldDirection(d);
+      Object.assign(P, { x, y, feet: fz, yaw: Math.atan2(d.x, -d.z), pitch: Math.asin(Math.max(-1, Math.min(1, d.y))) });
+      setMode('visit');
+    } else { setMode('orbit'); setOrbitView('ext'); }
+  },
+  onPause: p => { $('tourPause').textContent = p ? 'Reprendre' : 'Pause'; document.body.classList.toggle('tour-paused', p); },
+  onEnd: () => { $('tourPause').hidden = true; $('tourAgain').hidden = false; document.body.classList.add('tour-paused'); },
+});
+function tourFrame(dt) {
+  tour.update(dt);
+  const c = camera.position;
+  P.x = c.x; P.y = -c.z; P.feet = c.y - 1.62;
+  const r = roomAt(P.x, P.y, P.feet + 0.5);
+  fill.intensity = r ? (r.lv === -1 ? 0.9 : 0.45) * (0.6 + 0.4 * (1 - sun.intensity / 3.4)) : 0;
+  lastRoom = r;
+  cullVisit();
+  const high = c.y > 7, size = high ? 46 : VS;
+  setShadowRes(high ? SHADOW_ORBIT : SHADOW_VISIT);
+  if (Math.hypot(c.x - shadowBox.cx, c.z - shadowBox.cy) > (high ? 12 : 2) || shadowBox.size !== size) { shadowBox = { cx: c.x, cy: c.z, size }; placeShadow(); }
+}
+
 // ---------- boucle ----------
 const clock = new THREE.Clock();
-const selBox = new THREE.Box3Helper(new THREE.Box3(), 0xffb020); selBox.visible = false; scene.add(selBox);
 function loop() {
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, clock.getDelta()), t = clock.elapsedTime;
   frame++;
-  if (state.mode === 'visit') { moveVisit(dt); if (frame % 4 === 0) drawMini(); }
+  if (state.tour) tourFrame(dt);
+  else if (state.mode === 'visit') { moveVisit(dt); if (frame % 4 === 0) drawMini(); }
   else orbit.update();
+  if (pendingTour && (MODELS.done >= MODELS.total || clock.elapsedTime > 60) && frame > 30) { pendingTour = false; tour.start(); }
   let moving = false;
   for (const a of ANIM) {
     if (Math.abs(a.target - a.cur) < 1e-3) continue;
@@ -569,10 +676,27 @@ function loop() {
   for (let i = 0; i < FX.flames.length; i++) { const f = FX.flames[i]; f.scale.y = 0.75 + Math.sin(t * 9 + i * 1.7) * 0.18 + Math.sin(t * 23 + i) * 0.1; f.scale.x = f.scale.z = 0.9 + Math.sin(t * 7 + i * 3) * 0.1; }
   if (fireLight) fireLight.intensity = 5 + Math.sin(t * 13) * 0.8 + Math.sin(t * 7.3) * 0.6;
   if (SITE.water) { MAT.water.normalMap.offset.set(t * 0.012, t * 0.008); }
-  if (state.sel) selBox.box.setFromObject(state.sel.root);
+  // étoiles et lune à l'infini (suivent la caméra)
+  if (stars.visible) { stars.position.copy(camera.position); moon.position.copy(camera.position).addScaledVector(MOON_DIR, 1800); }
+  // herbe en relief près du joueur (qualité haute, en visite)
+  if (grass) grass.update(quality === 'haute' && (state.mode === 'visit' || state.tour), camera.position.x, -camera.position.z, camera.position.y, t);
+  if (frame % 15 === 0) MODELS.updateLOD?.(false, camera.position);
+  if (stats) renderer.info.reset();
   renderFeeds();
   if (quality === 'haute' && composer) composer.render(dt); else renderer.render(scene, camera);
   perf(dt);
+  if (stats) statsFrame(dt);
+}
+// compteur de performance (?stats=1) : images/s, appels de dessin, triangles
+const stats = URLP.get('stats') === '1' ? document.getElementById('stats') : null;
+if (stats) { stats.hidden = false; renderer.info.autoReset = false; }
+let sAcc = 0, sN = 0;
+function statsFrame(dt) {
+  sAcc += dt; sN++;
+  if (sAcc < 0.5) return;
+  const i = renderer.info;
+  stats.textContent = `${(sN / sAcc).toFixed(0)} i/s · ${i.render.calls} appels · ${(i.render.triangles / 1000).toFixed(0)} k tri · ${quality} · ×${PR.toFixed(2)} · ombres ${sun.shadow.mapSize.x}${KTX.on ? ` · KTX2 ${KTX.used}/${KTX.used + KTX.fallback}` : ''}`;
+  sAcc = 0; sN = 0;
 }
 let pAcc = 0, pN = 0, pChecks = 0;
 function perf(dt) {
@@ -591,17 +715,12 @@ addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; cam
 
 // ---------- interface ----------
 function closeSheets() { document.querySelectorAll('.sheet').forEach(s => s.hidden = true); document.querySelectorAll('[data-sheet]').forEach(b => b.classList.remove('on')); }
-function swatches(el, list, cur, cb) {
-  el.innerHTML = list.map(([n, c]) => `<button class="sw${c === cur ? ' on' : ''}" style="--c:${c}" title="${n}" aria-label="${n}" data-c="${c}"><span>${n}</span></button>`).join('');
-  el.onclick = e => { const b = e.target.closest('.sw'); if (!b) return; el.querySelectorAll('.sw').forEach(x => x.classList.toggle('on', x === b)); cb(b.dataset.c); saveCfg(); };
-}
-let curRoom = 'salon';
 function buildUI() {
   // boutons principaux
   $('modeBtn').onclick = () => { if (state.mode === 'orbit') teleport(lastRoom || ROOM.salon); else setMode('orbit'); };
   document.querySelectorAll('[data-sheet]').forEach(b => b.onclick = () => {
     const sh = $(b.dataset.sheet), open = sh.hidden; closeSheets();
-    if (open) { sh.hidden = false; b.classList.add('on'); if (b.dataset.sheet === 'shCustom') refreshCustom(); }
+    if (open) { sh.hidden = false; b.classList.add('on'); }
   });
   document.querySelectorAll('.close').forEach(b => b.onclick = closeSheets);
   document.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => { if (state.mode === 'visit') setMode('orbit'); setOrbitView(b.dataset.lv === 'all' ? 'ext' : b.dataset.lv); });
@@ -613,6 +732,11 @@ function buildUI() {
     if (b.dataset.room) teleport(ROOM[b.dataset.room]);
     else { const o = { terrasse: [11, -6.8, 0], piscine: [20, -19.5, 0], portail: [-5, 40.5, 180], potager: [-6, -9.5, 300] }[b.dataset.out]; P.x = o[0]; P.y = o[1]; P.feet = 0; P.yaw = o[2] * D2R; P.pitch = -0.05; setMode('visit'); }
   };
+  // visite guidée
+  $('tourBtn').onclick = () => { closeSheets(); tour.start(); };
+  $('tourPause').onclick = () => tour.setPaused(!tour.state.paused);
+  $('tourAgain').onclick = () => tour.start();
+  $('tourQuit').onclick = () => tour.stop();
   // vitesse et balancement
   $('spdBtn').onclick = () => setSpeed(SPEEDS[(SPEEDS.indexOf(nav.speed) + 1) % SPEEDS.length], true);
   setSpeed(nav.speed);
@@ -623,73 +747,10 @@ function buildUI() {
   const hr = $('hour'); hr.value = cfg.hour;
   hr.oninput = () => { setHour(+hr.value); saveCfg(); };
   document.querySelectorAll('[data-h]').forEach(b => b.onclick = () => { hr.value = b.dataset.h; setHour(+b.dataset.h); saveCfg(); });
-  // personnalisation
-  $('roomSel').innerHTML = [1, 0, -1].map(lv => `<optgroup label="${LVN[lv]}">${ROOMS.filter(r => r.lv === lv).map(r => `<option value="${r.id}">${r.n}</option>`).join('')}</optgroup>`).join('');
-  $('roomSel').onchange = () => { curRoom = $('roomSel').value; refreshCustom(); };
-  $('floorSel').innerHTML = Object.entries(FLOORS).map(([k, f]) => `<option value="${k}">${f.n}</option>`).join('');
-  $('floorSel').onchange = () => { const r = ROOM[curRoom]; setFloor(r.mats.floor, $('floorSel').value); rc(r).floor = $('floorSel').value; saveCfg(); };
-  swatches($('kitSw'), KITCHEN, cfg.ext.kitchen || '#9fac8e', c => { MAT.cabinet.color.set(c); cfg.ext.kitchen = c; });
-  swatches($('shutSw'), SHUTTERS, cfg.ext.shutters || '#a9b49c', c => { MAT.shutter.color.set(c); cfg.ext.shutters = c; });
-  swatches($('tileSw'), TILES, cfg.ext.tiles || '#ffffff', c => { MAT.roof.color.set(c); cfg.ext.tiles = c; });
-  swatches($('frameSw'), FRAMES, cfg.ext.frames || '#1b1c1e', c => { MAT.steel.color.set(c); cfg.ext.frames = c; });
-  swatches($('stoneSw'), STONES, cfg.ext.stone || '#ffffff', c => { MAT.stone.color.set(c); cfg.ext.stone = c; });
-  // édition du mobilier
-  $('editBtn').onclick = () => { state.edit = !state.edit; $('editBtn').setAttribute('aria-pressed', state.edit); $('editBtn').textContent = state.edit ? 'Terminer la sélection' : 'Sélectionner un meuble'; document.body.classList.toggle('editing', state.edit); if (!state.edit) select(null); else { closeSheets(); showToast('Touchez un meuble pour le sélectionner'); } };
-  $('edit').onclick = e => {
-    const b = e.target.closest('button'); if (!b || !state.sel) return;
-    const it = state.sel, a = b.dataset.a;
-    let { x, y, r } = curPose(it);
-    if (a === 'rl' || a === 'rr') r += a === 'rl' ? 15 : -15;
-    else if (a === 'del') { it.root.visible = false; mark(it, { del: true }); select(null); return; }
-    else if (a === 'done') { state.edit = false; $('editBtn').click(); state.edit = false; select(null); document.body.classList.remove('editing'); return; }
-    else {
-      // déplacement relatif à la caméra, aligné sur les axes du plan
-      const yaw = state.mode === 'visit' ? P.yaw : Math.atan2(orbit.target.x - camera.position.x, camera.position.z - orbit.target.z);
-      const d = { up: 0, right: 90, down: 180, left: 270 }[a] * D2R + yaw;
-      const q = Math.round(d / (Math.PI / 2)) * Math.PI / 2;
-      x += Math.round(Math.sin(q)) * 0.1; y += Math.round(Math.cos(q)) * 0.1;
-    }
-    put(it.root, x, y, LVZ[ROOM[it.room].lv] + it.base.z, r);
-    mark(it, { x, y, r });
-    renderer.shadowMap.needsUpdate = true;
-  };
-  $('libList').innerHTML = Object.entries(LIB).map(([k, o]) => `<button data-lib="${k}">${o.n}</button>`).join('');
-  $('libList').onclick = e => {
-    const b = e.target.closest('button'); if (!b) return;
-    let x, y, room;
-    if (state.mode === 'visit') { x = P.x + Math.sin(P.yaw) * 1.6; y = P.y + Math.cos(P.yaw) * 1.6; room = (roomAt(x, y, P.feet + 0.5) || lastRoom || ROOM.salon).id; }
-    else { const r = ROOM[curRoom]; x = (r.r[0] + r.r[2]) / 2; y = (r.r[1] + r.r[3]) / 2; room = r.id; }
-    const a = { id: 'ajout:' + Date.now().toString(36), t: b.dataset.lib, room, x: +x.toFixed(2), y: +y.toFixed(2), r: 0 };
-    cfg.added.push(a); saveCfg();
-    const it = spawnAdded(a); renderer.shadowMap.needsUpdate = true;
-    if (!state.edit) $('editBtn').click();
-    select(it); closeSheets(); showToast(`${LIB[a.t].n} ajouté`);
-  };
-  $('resetBtn').onclick = () => { $('confirm').hidden = false; };
-  $('confirmNo').onclick = () => { $('confirm').hidden = true; };
-  $('confirmYes').onclick = () => { try { localStorage.removeItem(KEY); } catch (e) { } location.reload(); };
-}
-function rc(r) { return cfg.rooms[r.id] = cfg.rooms[r.id] || {}; }
-function curPose(it) { const f = it.added || cfg.furn[it.id]; return f && f.x !== undefined ? { x: f.x, y: f.y, r: f.r } : { ...it.base }; }
-function mark(it, o) { if (it.added) Object.assign(it.added, o); else cfg.furn[it.id] = Object.assign(curPose(it), cfg.furn[it.id] || {}, o); saveCfg(); }
-function select(it) {
-  if (it && it.fixed) { showToast('Élément fixe : changez plutôt ses couleurs'); it = null; }
-  state.sel = it; selBox.visible = !!it;
-  $('edit').hidden = !it;
-  if (it) $('selName').textContent = it.type.replace(/^ajout-/, '').replace(/-/g, ' ');
-}
-function refreshCustom() {
-  if (state.mode === 'visit' && lastRoom) curRoom = lastRoom.id;
-  $('roomSel').value = curRoom;
-  const r = ROOM[curRoom], c = rc(r);
-  const plaster = r.mats.plaster;
-  $('wallRow').hidden = !plaster;
-  swatches($('wallSw'), WALLS, c.wall || '#' + r.mats.wall.color.getHexString(), v => { r.mats.wall.color.set(v); c.wall = v; });
-  $('floorSel').value = c.floor || r.floor;
-  swatches($('beamSw'), BEAMS, c.beam || '#c19c78', v => { r.mats.beam.color.set(v); c.beam = v; });
-  swatches($('fabSw'), FABRICS, c.fabric || r.fabric || '#d9ccb7', v => { r.mats.fabric.color.set(v); c.fabric = v; });
-  $('accRow').hidden = !r.accent;
-  if (r.accent) swatches($('accSw'), ACCENTS, c.accent || r.accent, v => { r.mats.accent.color.set(v); c.accent = v; });
+  // anciennes personnalisations (lues et appliquées, plus modifiables) : on peut seulement revenir à l'origine
+  const custom = Object.keys(cfg.rooms).length || Object.keys(cfg.ext).length || Object.keys(cfg.furn).length || cfg.added.length;
+  $('resetRow').hidden = !custom;
+  $('resetBtn').onclick = () => { if (!confirm('Revenir aux couleurs et au mobilier d’origine ?')) return; try { localStorage.setItem(KEY, JSON.stringify({ v: 1, hour: cfg.hour, rooms: {}, ext: {}, furn: {}, added: [] })); } catch (e) { } location.reload(); };
 }
 
 init().catch(e => { console.error(e); $('loadMsg').textContent = 'Erreur de chargement : ' + e.message; });

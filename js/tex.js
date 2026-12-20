@@ -1,5 +1,6 @@
 // Textures procédurales (canvas) et matériaux du mas provençal
 import * as THREE from 'three';
+import { KTX } from './ktx.js';
 
 export const T = {};      // textures procédurales
 export const MAT = {};    // matériaux partagés
@@ -10,7 +11,10 @@ async function loadPBR(progress) {
   await Promise.all(keys.map(async k => {
     const sz = PBR[k];
     const ld = async (suf, srgb) => {
-      const t = await L.loadAsync(`assets/tex/${k}_${suf}.webp`);
+      // KTX2 (compressé GPU) en priorité, repli automatique sur le WebP
+      let t = null;
+      if (KTX.on && KTX.loader) t = await KTX.loader.loadAsync(`assets/tex/${k}_${suf}.ktx2`).then(x => { KTX.used++; return x; }).catch(() => { KTX.fallback++; return null; });
+      if (!t) t = await L.loadAsync(`assets/tex/${k}_${suf}.webp`);
       t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / sz, 1 / sz); t.anisotropy = ANISO;
       if (srgb) t.colorSpace = THREE.SRGBColorSpace;
       return t;

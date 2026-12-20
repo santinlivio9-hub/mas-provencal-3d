@@ -1,8 +1,9 @@
 // Décor extérieur : terrain, paysage, végétation, piscine, terrasse, annexes
 import * as THREE from 'three';
 import { MAT, T, rng } from './tex.js';
-import { model } from './models.js';
-import { B, Bf, C, R, S, lathe, mesh, uvBox, put, compact, instanced, mtx, blob, mergeGeometries, archPath, D2R } from './geo.js';
+import { model, modelInstLOD } from './models.js';
+import { B, Bf, C, R, S, lathe, mesh, uvBox, put, compact, instanced, mtx, blob, mergeGeometries, archPath, D2R, puffy, puffyGeo, piping } from './geo.js';
+import { cypressCards, lavenderClump } from './veg.js';
 
 export const SITE = { lights: {} };
 const PROP = [-30, -32, 45, 42];
@@ -81,13 +82,8 @@ function scatter(parent, geo, list, mat = VC, cast = true) {
 }
 
 // olivier à deux niveaux de détail (détaillé de près, allégé au-delà de 22 m)
-function olive(parent, x, y, s, name, rot) {
-  const lod = new THREE.LOD(); put(lod, x, y, 0, rot); parent.add(lod);
-  const hi = new THREE.Group(), lo = new THREE.Group();
-  model(hi, name, { s }); model(lo, name + '_lo', { s });
-  lod.addLevel(hi, 0); lod.addLevel(lo, 22);
-  return lod;
-}
+// (copies instanciées : un appel de dessin par maillage et par niveau pour tous les oliviers d'une variété)
+function olive(parent, x, y, s, name, rot) { modelInstLOD(parent, name, name + '_lo', x, y, s, rot, 22); }
 // ---------- paysage lointain ----------
 function landscape(G) {
   // champs autour de la propriété
@@ -206,8 +202,15 @@ export function buildSite(G) {
   const ol = [[12, -21, 1.1], [28, -20, 1.0], [10, -12, 0.9], [-4, -14, 1.2], [22, -24, 1.1], [3, -26, 1.0], [35, -6, 1.0], [-18, 4, 1.1], [33, 18, 1.1], [16, 20, 1.0], [21.2, -2.6, 0.75], [-14, 22, 1.0], [38, -24, 1.0]];
   // oliviers photoréalistes (modèle 3D), répartis en deux variétés
   ol.forEach(([x, y, s], i) => olive(G.ext, x, y, s * (i % 3 === 1 ? 1.05 : 0.95), i % 3 === 1 ? 'island_tree_02' : 'island_tree_01', i * 47 % 360));
-  // cyprès isolés
-  scatter(G.ext, cypressGeo(), [[33.6, -10, 1.1], [33.6, -16.5, 1.0], [12.3, 13.6, 0.9], [26.2, 13.4, 0.95], [-12.4, 13.2, 0.9], [36, 4, 1.05]]);
+  // cyprès isolés : feuillage en cartes alpha de près, version légère au loin (les haies restent légères)
+  const cyLo = cypressGeo(), cyHi = cypressCards();
+  [[33.6, -10, 1.1], [33.6, -16.5, 1.0], [12.3, 13.6, 0.9], [26.2, 13.4, 0.95], [-12.4, 13.2, 0.9], [36, 4, 1.05]].forEach(([x, y, s], i) => {
+    const lod = new THREE.LOD(); put(lod, x, y, 0, i * 67); lod.scale.setScalar(s); G.ext.add(lod);
+    const m = cyHi.mat.clone(); m.color.setHSL(0.28 + (i % 3) * 0.012, 0.25 + (i % 2) * 0.08, 0.85 + (i % 4) * 0.04);
+    const hi = new THREE.Mesh(cyHi.geo, m); hi.castShadow = true; hi.receiveShadow = true;
+    const lo = new THREE.Mesh(cyLo, VC); lo.castShadow = true;
+    lod.addLevel(hi, 0); lod.addLevel(lo, 45);
+  });
   // verger (3 x 3)
   const fr = []; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) fr.push([-20 + i * 5.5, -12.5 - j * 4.6, 0.95 + Math.random() * 0.15]);
   scatter(G.ext, fruitTreeGeo(), fr);
@@ -223,7 +226,7 @@ export function buildSite(G) {
   for (let x = -10; x < -2; x += 1.1) bx.push([x, -8.0, 0.8]);
   for (const [x, y] of [[-0.9, 12.8], [12.6, 12.9], [6.4, 12.9], [17.4, 12.9]]) bx.push([x, y, 1.1]);
   for (let y = -4.8; y > -7.6; y -= 0.9) ros.push([17.4, y, 0.85]);
-  scatter(G.ext, shrubGeo(0x6b7560, 0x7a5fb6, 3), lav);
+  scatter(G.ext, lavenderClump(3), lav, VC, false);   // touffes de tiges fines et d'épis violets
   scatter(G.ext, shrubGeo(0x55633f, 0, 9), ros);
   scatter(G.ext, shrubGeo(0x40552b, 0, 15), bx);
   // plantes grimpantes sur la façade sud
@@ -301,8 +304,16 @@ export function sofa(p, w, fab, wood, x, z, rot, d = 0.92) {
   R(g, w, 0.28, d - 0.05, 0.06, fab, 0, 0.3, 0);
   R(g, w, 0.55, 0.22, 0.08, fab, 0, 0.62, -d / 2 + 0.11);
   const n = Math.max(1, Math.round(w / 0.8));
-  for (let i = 0; i < n; i++) R(g, w / n - 0.03, 0.16, d - 0.28, 0.07, fab, -w / 2 + (i + 0.5) * w / n, 0.52, 0.1);
-  for (let i = 0; i < n; i++) R(g, w / n - 0.08, 0.42, 0.16, 0.08, fab, -w / 2 + (i + 0.5) * w / n, 0.78, -d / 2 + 0.28);
+  // coussins d'assise bombés avec passepoils, coussins de dossier gonflés et inclinés
+  for (let i = 0; i < n; i++) {
+    const cx = -w / 2 + (i + 0.5) * w / n, cw = w / n - 0.03, cd = d - 0.28;
+    puffy(g, cw, 0.16, cd, 0.07, fab, cx, 0.52, 0.1, i + 1, 0.26);
+    piping(g, cw, cd, 0.07, 0.075, fab, cx, 0.52, 0.1); piping(g, cw, cd, 0.07, -0.07, fab, cx, 0.52, 0.1);
+  }
+  for (let i = 0; i < n; i++) {
+    const b = new THREE.Mesh(puffyGeo(w / n - 0.08, 0.16, 0.42, 0.08, i + 7, 0.3), fab); b.castShadow = b.receiveShadow = true;
+    b.rotation.x = Math.PI / 2 - 0.12; b.position.set(-w / 2 + (i + 0.5) * w / n, 0.8, -d / 2 + 0.27); g.add(b);
+  }
   return g;
 }
 export function pot(p, x, y, s = 1, plant = true) {

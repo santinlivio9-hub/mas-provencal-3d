@@ -1,8 +1,8 @@
 // Mobilier de chaque pièce (procédural). Repère local : avant = +Z, sol = y 0.
 import * as THREE from 'three';
 import { MAT, T, pbr } from './tex.js';
-import { model } from './models.js';
-import { B, Bf, C, R, S, lathe, ext, mesh, uvBox, archShape, put, compact, D2R } from './geo.js';
+import { model, modelInst } from './models.js';
+import { B, Bf, C, R, S, lathe, ext, mesh, uvBox, archShape, put, compact, D2R, clothGeo } from './geo.js';
 import { ROOM, ROOMS, LVZ, INTER, ANIM, under } from './house.js';
 import { sofa, chairRush, pot } from './site.js';
 
@@ -60,12 +60,52 @@ function bed(g, w, fab, accent, L = 2.05) {
   Bf(g, w + 0.14, 0.26, L + 0.06, MAT.oakFurn, 0, 0.08, 0);
   for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) Bf(g, 0.07, 0.08, 0.07, MAT.oakDark, a * (w / 2), 0, b * (L / 2 - 0.05));
   R(g, w, 0.24, L - 0.04, 0.06, MAT.linenW, 0, 0.46, 0.01);
-  R(g, w + 0.1, 0.12, L * 0.74, 0.05, fab, 0, 0.62, 0.24);
+  duvet(g, w, L, fab);
   R(g, w + 0.16, 0.06, 0.46, 0.02, accent, 0, 0.69, L / 2 - 0.34);
   const n = w > 1.2 ? 2 : 1;
   for (let i = 0; i < n; i++) { const c = R(g, w / n - 0.1, 0.16, 0.42, 0.07, MAT.linenW, n === 1 ? 0 : (i ? 1 : -1) * w / 4, 0.67, -L / 2 + 0.3); c.rotation.x = -0.25; }
   cushion(g, 0.4, accent, 0, 0.78, -L / 2 + 0.52, -0.3);
   R(g, w + 0.22, 1.15, 0.12, 0.05, fab, 0, 0.6 + 0.4, -L / 2 - 0.04);
+}
+// couette : plan déplacé qui couvre le matelas et retombe sur les côtés et au pied, avec des plis
+function duvet(g, w, L, fab) {
+  const top = 0.64, zHead = -L / 2 + 0.55, zFoot = L / 2 + 0.01, hw = w / 2 + 0.01, drop = 0.27, ext = drop + 0.06;
+  const spanX = w + 2 * ext, spanZ = zFoot - zHead + ext;
+  const geo = clothGeo(36, 30, (u, v) => {
+    let px = (u - 0.5) * spanX, pz = zHead + (1 - v) * spanZ;
+    const ox = Math.max(0, Math.abs(px) - hw), oz = Math.max(0, pz - zFoot), o = Math.max(ox, oz);
+    const rr = 0.05, k = Math.min(o, rr * Math.PI / 2) / (rr * Math.PI / 2);   // arrondi au bord du matelas
+    let y = top - (o > rr * Math.PI / 2 ? rr + (o - rr * Math.PI / 2) : rr * (1 - Math.cos(k * Math.PI / 2)));
+    let x = Math.sign(px) * (ox > 0 ? hw + (o > 0 ? rr * Math.sin(k * Math.PI / 2) : 0) + Math.max(0, o - rr * Math.PI / 2) * 0.06 : Math.abs(px));
+    let z = oz > 0 ? zFoot + rr * Math.sin(k * Math.PI / 2) + Math.max(0, o - rr * Math.PI / 2) * 0.06 : pz;
+    if (ox > 0 && oz > 0) z = Math.min(z, zFoot + 0.05);
+    // plis : ondulations douces sur le dessus, plus marquées en retombée
+    const hang = Math.min(1, o / drop);
+    y += (1 - hang) * (0.012 * Math.sin(pz * 7 + px * 2.5) + 0.008 * Math.sin(px * 11 - pz * 4)) * (Math.abs(px) < hw - 0.05 ? 1 : 0.4);
+    if (ox > 0) x += Math.sign(px) * 0.025 * hang * Math.sin(pz * 13);
+    if (oz > 0) z += 0.025 * hang * Math.sin(px * 12);
+    // bord rabattu vers la tête
+    if (pz < zHead + 0.18) y += 0.03 * Math.sin((pz - zHead) / 0.18 * Math.PI);
+    return [x, Math.max(0.33, y), z, u * spanX, v * spanZ];
+  });
+  const m = mesh(geo, fab); g.add(m); return m;
+}
+// plaid drapé sur l'assise et retombant devant le canapé
+function plaid(g, w, x, z, mat) {
+  const seat = 0.67, front = z + 0.42, back = z - 0.15, hang = 0.4, L = front - back + 0.08 + hang;
+  const geo = clothGeo(30, 26, (u, v) => {
+    const px = (u - 0.5) * w, s = (1 - v) * L;
+    let y, zz;
+    const a = front - back, rr = 0.06, arc = rr * Math.PI / 2;
+    if (s < a) { y = seat; zz = back + s; }
+    else if (s < a + arc) { const t = (s - a) / rr; y = seat - rr * (1 - Math.cos(t)); zz = front + rr * Math.sin(t); }
+    else { y = seat - rr - (s - a - arc); zz = front + rr + (s - a - arc) * 0.08; }
+    const f = Math.max(0, (s - a) / hang);
+    zz += 0.03 * f * Math.sin(px * 16 + 0.6) + 0.012 * f * Math.sin(px * 31);
+    y += (1 - Math.min(1, f * 3)) * 0.01 * Math.sin(px * 9 + s * 6);
+    return [x + px + 0.04 * f * Math.sin(s * 3), Math.max(0.2, y), zz, u * w * 2, v * L * 2];
+  });
+  const m = mesh(geo, mat); g.add(m); return m;
 }
 function nightstand(g, lamp = true) {
   Bf(g, 0.5, 0.55, 0.4, MAT.oakFurn, 0, 0, 0);
@@ -155,9 +195,7 @@ function baseRun(g, len, cab, sinkAt = null) {
   for (let i = 0; i < n; i++) {
     const x = -len / 2 + (i + 0.5) * len / n;
     if (sinkAt !== null && Math.abs(x - sinkAt) < 0.45) continue;
-    B(g, len / n - 0.05, 0.68, 0.02, cab, x, 0.48, 0.305);
-    B(g, len / n - 0.17, 0.56, 0.012, cab, x, 0.48, 0.318);
-    knob(g, x + (len / n / 2 - 0.08), 0.72, 0.33);
+    cabinetDoor(g, len / n - 0.05, 0.68, cab, x, 0.48, 0.305, len / n / 2 - 0.1);
   }
   Bf(g, len + 0.02, 0.04, 0.64, MAT.calcaire, 0, 0.86, 0.01);
   if (sinkAt !== null) {
@@ -165,6 +203,22 @@ function baseRun(g, len, cab, sinkAt = null) {
     const f = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.012, 8, 16, Math.PI), MAT.brass); f.position.set(sinkAt, 1.12, -0.18); f.rotation.y = Math.PI / 2; g.add(f);
     C(g, 0.012, 0.012, 0.26, MAT.brass, sinkAt, 1.0, -0.06, 8); C(g, 0.012, 0.012, 0.2, MAT.brass, sinkAt, 1.02, -0.3, 8);
   }
+}
+// porte de placard : cadre mouluré (montants, traverses, baguette), panneau en retrait, poignée barre en laiton
+function cabinetDoor(g, w, h, mat, x, y, z, hx = w / 2 - 0.08) {
+  B(g, w, h, 0.02, mat, x, y, z);
+  const f = 0.06, t = 0.014, zf = z + 0.017;
+  B(g, f, h, t, mat, x - w / 2 + f / 2, y, zf); B(g, f, h, t, mat, x + w / 2 - f / 2, y, zf);
+  B(g, w - 2 * f, f, t, mat, x, y + h / 2 - f / 2, zf); B(g, w - 2 * f, f, t, mat, x, y - h / 2 + f / 2, zf);
+  // baguette intérieure arrondie
+  for (const [bx, by, bw, bh] of [[x - w / 2 + f, y, 0.012, h - 2 * f], [x + w / 2 - f, y, 0.012, h - 2 * f], [x, y + h / 2 - f, w - 2 * f, 0.012], [x, y - h / 2 + f, w - 2 * f, 0.012]]) {
+    const c = C(g, 0.007, 0.007, Math.max(bw, bh), mat, bx, by, zf + 0.004, 6); if (bw > bh) c.rotation.z = Math.PI / 2;
+  }
+  B(g, w - 2 * f - 0.02, h - 2 * f - 0.02, 0.006, mat, x, y, z + 0.013);
+  // poignée : barre et deux plots
+  const hy = y + h / 2 - 0.1, bar = C(g, 0.0065, 0.0065, 0.13, MAT.brass, x + hx, hy - 0.04, z + 0.05, 10);
+  for (const s of [-1, 1]) { const p = C(g, 0.005, 0.005, 0.035, MAT.brass, x + hx, hy - 0.04 + s * 0.055, z + 0.033, 8); p.rotation.x = Math.PI / 2; }
+  return bar;
 }
 function range(g, cream = MAT.white) {
   Bf(g, 1.0, 0.86, 0.62, cream, 0, 0.04, 0.01);
@@ -426,7 +480,7 @@ export function buildFurniture(G) {
   // ===== SALON =====
   item('salon', 'cheminee', 16.65, 3.5, 270, g => fireplace(g, MAT.stoneIn), { fixed: true });
   { const g = ROOM.salon.fg.children[ROOM.salon.fg.children.length - 1]; fire(g, 0, 0.4, -0.05); FX.firePos = [16.3, 3.5, 0.8]; }
-  item('salon', 'canape-angle', 11.42, 3.35, 90, g => { sofa(g, 3.0, fab('salon'), MAT.oakDark, 0, 0, 0); sofa(g, 2.2, fab('salon'), MAT.oakDark, 2.0, 1.57, -90); Bf(g, 0.92, 0.12, 0.92, MAT.oakDark, 2.0, 0.04, 0); R(g, 0.9, 0.28, 0.88, 0.06, fab('salon'), 2.0, 0.3, 0); R(g, 0.22, 0.55, 0.9, 0.08, fab('salon'), 2.35, 0.62, 0); R(g, 0.9, 0.55, 0.22, 0.08, fab('salon'), 2.0, 0.62, -0.35); R(g, 1.5, 0.05, 0.6, 0.02, MAT.knit, 0.8, 0.68, 0.1).rotation.z = 0.1; cushion(g, 0.45, MAT.cognac, -1.0, 0.75, -0.18, -0.3); cushion(g, 0.45, MAT.olive, 1.0, 0.75, -0.18, -0.3); cushion(g, 0.42, MAT.linenB, 2.25, 0.75, 1.2, -0.3).rotation.y = Math.PI / 2; });
+  item('salon', 'canape-angle', 11.42, 3.35, 90, g => { sofa(g, 3.0, fab('salon'), MAT.oakDark, 0, 0, 0); sofa(g, 2.2, fab('salon'), MAT.oakDark, 2.0, 1.57, -90); Bf(g, 0.92, 0.12, 0.92, MAT.oakDark, 2.0, 0.04, 0); R(g, 0.9, 0.28, 0.88, 0.06, fab('salon'), 2.0, 0.3, 0); R(g, 0.22, 0.55, 0.9, 0.08, fab('salon'), 2.35, 0.62, 0); R(g, 0.9, 0.55, 0.22, 0.08, fab('salon'), 2.0, 0.62, -0.35); plaid(g, 0.9, 0.85, 0.02, MAT.knit); cushion(g, 0.45, MAT.cognac, -1.0, 0.75, -0.18, -0.3); cushion(g, 0.45, MAT.olive, 1.0, 0.75, -0.18, -0.3); cushion(g, 0.42, MAT.linenB, 2.25, 0.75, 1.2, -0.3).rotation.y = Math.PI / 2; });
   item('salon', 'tapis', 13.3, 3.4, 0, g => rug(g, 3.6, 3.0));
   item('salon', 'table-basse', 13.4, 3.4, 90, g => { coffeeTable(g, 1.5, 0.95); model(g, 'wooden_bowl_01', { x: 0.35, y: 0.4, z: 0.15 }); });
   item('salon', 'pouf', 15.05, 2.6, 0, pouf); item('salon', 'pouf', 15.05, 4.3, 0, pouf);
@@ -456,13 +510,13 @@ export function buildFurniture(G) {
   item('cuisine', 'meubles-nord', 4.8, 6.68, 0, g => { baseRun(g, 4.2, MAT.cabinet, 0); upperShelves(g, 3.6); vase(g, -1.6, 0.9, 0.05, 0.9); }, { fixed: true });
   item('cuisine', 'ilot', 3.9, 4.0, 0, g => {
     Bf(g, 2.6, 0.86, 0.9, MAT.oakFurn, 0, 0, 0);
-    for (let i = 0; i < 4; i++) B(g, 0.6, 0.72, 0.015, MAT.oakFurn, -0.975 + i * 0.65, 0.45, 0.455);
+    for (let i = 0; i < 4; i++) cabinetDoor(g, 0.6, 0.72, MAT.oakFurn, -0.975 + i * 0.65, 0.45, 0.455, 0.22);
     Bf(g, 2.9, 0.05, 1.15, MAT.calcaire, 0, 0.86, -0.05);
     model(g, 'wooden_bowl_01', { x: 0.6, y: 0.91 });
     for (let i = 0; i < 5; i++) model(g, 'lemon', { x: 0.6 + Math.cos(i * 1.3) * 0.07, y: 0.95 + (i % 2) * 0.03, z: Math.sin(i * 1.3) * 0.07, ry: i });
     vase(g, -0.7, 0.91, 0.05, 1.1);
   });
-  for (let i = 0; i < 3; i++) item('cuisine', 'tabouret', 3.0 + i * 0.85, 4.95, 0, g => model(g, 'wooden_stool_01', { s: 1.5 }));
+  for (let i = 0; i < 3; i++) item('cuisine', 'tabouret', 3.0 + i * 0.85, 4.95, 0, g => modelInst(g, 'wooden_stool_01', { s: 1.5 }));
   item('cuisine', 'lustre', 4.0, 1.75, 0, g => { C(g, 0.006, 0.006, 0.12, MAT.brass, 0, 2.74, 0, 6); model(g, 'Chandelier_01', { y: 1.9, s: 0.95 }); }, { fixed: true });
   item('cuisine', 'vaisselier', 7.6, 5.6, 270, g => model(g, 'painted_wooden_cabinet_02', { s: 1.0 }));
   item('cuisine', 'pichet', 6.2, 6.6, 0, g => { model(g, 'jug_01', { y: 0.9 }); model(g, 'ceramic_vase_02', { x: -0.4, y: 0.9 }); }, { fixed: true });
@@ -471,8 +525,8 @@ export function buildFurniture(G) {
   item('cuisine', 'table', 4.0, 1.75, 0, g => {
     Bf(g, 2.5, 0.07, 1.0, MAT.oakFurn, 0, 0.72, 0);
     for (const s of [-1, 1]) { Bf(g, 0.1, 0.72, 0.1, MAT.oakFurn, s * 1.1, 0, 0.38); Bf(g, 0.1, 0.72, 0.1, MAT.oakFurn, s * 1.1, 0, -0.38); }
-    for (let i = 0; i < 3; i++) for (const s of [-1, 1]) model(g, 'painted_wooden_chair_02', { x: -0.8 + i * 0.8, z: s * 0.78, ry: s > 0 ? Math.PI : 0 });
-    model(g, 'painted_wooden_chair_02', { x: -1.6, ry: Math.PI / 2 }); model(g, 'painted_wooden_chair_02', { x: 1.6, ry: -Math.PI / 2 });
+    for (let i = 0; i < 3; i++) for (const s of [-1, 1]) modelInst(g, 'painted_wooden_chair_02', { x: -0.8 + i * 0.8, z: s * 0.78, ry: s > 0 ? Math.PI : 0 });
+    modelInst(g, 'painted_wooden_chair_02', { x: -1.6, ry: Math.PI / 2 }); modelInst(g, 'painted_wooden_chair_02', { x: 1.6, ry: -Math.PI / 2 });
     vase(g, 0, 0.79, 0, 1.2);
     for (const x of [-0.6, 0.6]) { C(g, 0.03, 0.04, 0.2, MAT.brass, x, 0.89, 0, 10); C(g, 0.012, 0.012, 0.2, MAT.white, x, 1.08, 0, 8); }
   });

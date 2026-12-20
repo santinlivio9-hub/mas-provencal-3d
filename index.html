@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Mas provençal 3D</title>
-<meta name="claude:search" content="Maquette 3D interactive d'un grand mas provençal en pierre blonde avec jardin, piscine, terrasse sous pergola et paysage de collines. On tourne autour de la maison, on retire le toit, on affiche chaque niveau et on visite l'intérieur à la première personne. Chaque pièce se personnalise : couleurs des murs, sols, poutres, tissus, meubles déplaçables, et un curseur fait passer du jour au soir. Rendu réaliste dans le navigateur, façon configurateur ou visite virtuelle d'architecte.">
+<meta name="claude:search" content="Maquette 3D interactive d'un grand mas provençal en pierre blonde avec jardin, piscine, terrasse sous pergola et paysage de collines. On tourne autour de la maison, on retire le toit, on affiche chaque niveau, on visite l'intérieur à la première personne ou on suit une visite guidée filmée, et un curseur fait passer du jour au soir. Rendu réaliste dans le navigateur, façon configurateur ou visite virtuelle d'architecte.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -80,7 +80,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--ink)}
   <button id="modeBtn" aria-pressed="false">Visiter</button>
   <button data-sheet="shRooms">Pièces</button>
   <button data-sheet="shTime">Heure</button>
-  <button data-sheet="shCustom">Personnaliser</button>
+  <button id="tourBtn">Visite guidée</button>
 </div>
 
 <section class="sheet" id="shRooms" hidden>
@@ -98,37 +98,11 @@ input[type=range]{width:100%;height:44px;accent-color:var(--ink)}
   <div class="hours"><button data-q="haute">Haute (ombres de contact)</button><button data-q="standard">Standard (plus fluide)</button></div>
   <h3>Visite</h3>
   <div class="hours"><button id="bobBtn" aria-pressed="true">Balancement de marche : activé</button></div>
+  <div id="resetRow" hidden><h3>Décoration</h3><p class="hint">Des couleurs ou meubles modifiés avec une ancienne version sont encore appliqués.</p><button id="resetBtn">Revenir à la décoration d’origine</button></div>
 </section>
 
-<section class="sheet" id="shCustom" hidden>
-  <h2>Personnaliser <button class="close">Fermer</button></h2>
-  <div class="row"><label for="roomSel">Pièce</label><select id="roomSel"></select></div>
-  <div class="row" id="wallRow"><label>Murs (enduit à la chaux)</label><div class="sws" id="wallSw"></div></div>
-  <div class="row"><label for="floorSel">Sol</label><select id="floorSel"></select></div>
-  <div class="row"><label>Poutres</label><div class="sws" id="beamSw"></div></div>
-  <div class="row"><label>Tissus (canapés, lits)</label><div class="sws" id="fabSw"></div></div>
-  <div class="row" id="accRow" hidden><label>Couleur d'accent de la chambre</label><div class="sws" id="accSw"></div></div>
-  <h3>Mobilier</h3>
-  <button id="editBtn" aria-pressed="false">Sélectionner un meuble</button>
-  <div class="row"><label>Ajouter dans la pièce</label><div class="grid" id="libList"></div></div>
-  <h3>Cuisine et extérieur</h3>
-  <div class="row"><label>Meubles de cuisine</label><div class="sws" id="kitSw"></div></div>
-  <div class="row"><label>Volets</label><div class="sws" id="shutSw"></div></div>
-  <div class="row"><label>Tuiles</label><div class="sws" id="tileSw"></div></div>
-  <div class="row"><label>Menuiseries</label><div class="sws" id="frameSw"></div></div>
-  <div class="row"><label>Pierre des façades</label><div class="sws" id="stoneSw"></div></div>
-  <h3>Sauvegarde</h3>
-  <p class="hint">Vos choix sont gardés dans ce navigateur.</p>
-  <button id="resetBtn">Tout réinitialiser</button>
-</section>
 
 <style>
-#edit{position:fixed;z-index:15;right:10px;top:calc(max(10px,env(safe-area-inset-top)) + 60px);background:#fff;border-radius:14px;padding:10px;box-shadow:0 8px 30px rgba(0,0,0,.2);width:186px}
-#edit .t{font-weight:600;font-size:14px;margin:0 0 8px;text-transform:capitalize}
-#edit .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
-#edit .pad button{padding:0;min-height:44px}
-#edit .r2{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:4px}
-#edit .r2 button{padding:0 6px;font-size:13px}
 #joy{position:fixed;z-index:12;left:max(18px,env(safe-area-inset-left));bottom:calc(max(12px,env(safe-area-inset-bottom)) + 72px);width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.28);border:2px solid rgba(255,255,255,.75);display:none;touch-action:none;backdrop-filter:blur(4px)}
 #knob{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.92);box-shadow:0 2px 8px rgba(0,0,0,.25)}
 body.visit #joy{display:block}
@@ -141,26 +115,30 @@ body.visit #mini{display:block}
 .cross{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:rgba(255,255,255,.85);box-shadow:0 0 0 1px rgba(0,0,0,.35);z-index:9;display:none;pointer-events:none}
 body.visit .cross{display:block}
 #mdl{position:fixed;z-index:9;left:50%;transform:translateX(-50%);bottom:calc(max(12px,env(safe-area-inset-bottom)) + 66px);background:rgba(30,29,27,.72);color:#fff;font-size:13px;padding:5px 12px;border-radius:14px;pointer-events:none}
-#confirm{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:rgba(0,0,0,.35)}
-#confirm>div{background:#fff;border-radius:14px;padding:18px;width:min(340px,90vw)}
-#confirm p{margin:0 0 14px}
-#confirm .r2{display:flex;gap:8px;justify-content:flex-end}
 </style>
-<div id="edit" hidden>
-  <p class="t" id="selName">meuble</p>
-  <div class="pad">
-    <span></span><button data-a="up" aria-label="Avancer">↑</button><span></span>
-    <button data-a="left" aria-label="Gauche">←</button><button data-a="down" aria-label="Reculer">↓</button><button data-a="right" aria-label="Droite">→</button>
-  </div>
-  <div class="r2"><button data-a="rl">Pivoter ↺</button><button data-a="rr">Pivoter ↻</button><button data-a="del">Supprimer</button><button data-a="done">Terminé</button></div>
-</div>
 <div id="joy" aria-label="Joystick de déplacement"><div id="knob"></div></div>
 <button id="spdBtn" aria-label="Vitesse de marche">×1</button>
 <canvas id="mini" aria-label="Mini-plan"></canvas>
 <div class="cross"></div>
 <div id="toast" role="status"></div>
 <div id="mdl" hidden>Modèles 3D</div>
-<div id="confirm" hidden><div><p>Réinitialiser toutes les couleurs, sols et meubles ?</p><div class="r2"><button id="confirmNo">Annuler</button><button id="confirmYes" class="on">Réinitialiser</button></div></div></div>
+<style>
+#fade{position:fixed;inset:0;z-index:40;background:#000;opacity:0;pointer-events:none}
+#tourBar{position:fixed;z-index:31;left:50%;transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom));display:none;flex-direction:column;align-items:center;gap:10px;width:min(560px,calc(100vw - 24px));pointer-events:none}
+body.tour #tourBar{display:flex}
+#tourCap{color:#fff;font-size:16px;font-weight:500;letter-spacing:.01em;text-shadow:0 1px 3px rgba(0,0,0,.6),0 0 14px rgba(0,0,0,.35);opacity:0;transition:opacity .8s;text-align:center;min-height:22px}
+#tourCap.show{opacity:1}
+#tourBar .tb{display:flex;gap:8px;pointer-events:auto;opacity:.55;transition:opacity .3s}
+body.tour-paused #tourBar .tb,#tourBar .tb:hover{opacity:1}
+#tourBar .tb button{background:rgba(30,29,27,.62);color:#fff;border-color:rgba(255,255,255,.25);backdrop-filter:blur(6px);min-height:40px;font-size:14px}
+#tourProg{width:100%;height:2px;background:rgba(255,255,255,.25);border-radius:2px;overflow:hidden}
+#tourProg i{display:block;height:100%;width:0;background:rgba(255,255,255,.85)}
+body.tour .dock,body.tour .top,body.tour #joy,body.tour #spdBtn,body.tour #mini,body.tour .cross,body.tour #mdl,body.tour .sheet{display:none!important}
+body.cinema .dock,body.cinema .top,body.cinema #joy,body.cinema #spdBtn,body.cinema #mini,body.cinema .cross,body.cinema #mdl,body.cinema .sheet,body.cinema #toast,body.cinema #tourBar,body.cinema #stats{display:none!important}
+</style>
+<div id="fade"></div>
+<div id="stats" hidden style="position:fixed;z-index:45;left:8px;top:max(64px,calc(env(safe-area-inset-top) + 58px));background:rgba(0,0,0,.66);color:#9f9;font:12px/1.3 ui-monospace,Menlo,monospace;padding:4px 8px;border-radius:6px;pointer-events:none"></div>
+<div id="tourBar"><div id="tourCap" aria-live="polite"></div><div class="tb"><button id="tourPause">Pause</button><button id="tourAgain" hidden>Revoir</button><button id="tourQuit">Quitter</button></div><div id="tourProg"><i></i></div></div>
 
 <script type="importmap">
 { "imports": {

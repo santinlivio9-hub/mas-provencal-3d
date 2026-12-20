@@ -420,6 +420,7 @@ function outsideSign(op) {
   const w = insideAny(lv, op.c - d, op.a), e = insideAny(lv, op.c + d, op.a);
   return w && e ? 0 : (e ? -1 : 1);
 }
+export function isExterior(op) { return outsideSign(op) !== 0; }
 function frameAt(op, depthOff) {
   const g = new THREE.Group();
   if (op.ax === 'x') g.position.set(op.a, op.z, -op.c + depthOff);
