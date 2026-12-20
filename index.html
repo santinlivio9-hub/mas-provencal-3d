@@ -122,6 +122,7 @@ body.visit .cross{display:block}
 <div id="joy" aria-label="Joystick de déplacement"><div id="knob"></div></div>
 <button id="spdBtn" aria-label="Vitesse de marche">×1</button>
 <canvas id="mini" aria-label="Mini-plan"></canvas>
+<canvas id="tmap" aria-hidden="true"></canvas>
 <div class="cross"></div>
 <div id="toast" role="status"></div>
 <div id="mdl" hidden>Modèles 3D</div>
@@ -138,6 +139,9 @@ body.tour-paused #tourBar .tb,#tourBar .tb:hover{opacity:1}
 #tourBar .tb button{background:rgba(30,29,27,.62);color:#fff;border-color:rgba(255,255,255,.25);backdrop-filter:blur(6px);min-height:40px;font-size:14px}
 #tourProg{width:100%;height:2px;background:rgba(255,255,255,.25);border-radius:2px;overflow:hidden}
 #tourProg i{display:block;height:100%;width:0;background:rgba(255,255,255,.85)}
+#tmap{position:fixed;z-index:31;left:max(10px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));width:150px;height:80px;border-radius:10px;background:rgba(245,243,239,.42);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:none;pointer-events:none;opacity:.92}
+body.tour #tmap{display:block}
+body.cinema #tmap{display:none!important}
 body.tour .dock,body.tour .top,body.tour #joy,body.tour #spdBtn,body.tour #mini,body.tour .cross,body.tour #mdl,body.tour .sheet{display:none!important}
 body.cinema .dock,body.cinema .top,body.cinema #joy,body.cinema #spdBtn,body.cinema #mini,body.cinema .cross,body.cinema #mdl,body.cinema .sheet,body.cinema #toast,body.cinema #tourBar,body.cinema #stats{display:none!important}
 </style>

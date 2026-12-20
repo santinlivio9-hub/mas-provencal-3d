@@ -928,7 +928,7 @@ const tour = createTour({
   onStart: () => {
     if (state.mode !== 'visit') setMode('visit'); else { resetNav(); closeSheets(); }
     state.tour = true; document.body.classList.add('tour');
-    camera.fov = 62; camera.updateProjectionMatrix();
+    tourFov.h = -1;   // grand angle calculé à la première image
     $('tourPause').textContent = 'Pause'; $('tourPause').hidden = false; $('tourAgain').hidden = true;
   },
   onStop: () => {
@@ -944,11 +944,56 @@ const tour = createTour({
   onPause: p => { $('tourPause').textContent = p ? 'Reprendre' : 'Pause'; document.body.classList.toggle('tour-paused', p); },
   onEnd: () => { $('tourPause').hidden = true; $('tourAgain').hidden = false; document.body.classList.add('tour-paused'); },
 });
+// grand angle de la visite guidée : champ HORIZONTAL fixé (95° dedans, 75° dehors, l'équivalent du « ×0,5 »),
+// champ vertical déduit du format de l'écran et plafonné à 110° ; passage dedans/dehors en douceur (~0,8 s)
+const tourFov = { h: -1 };
+function setTourFov(dt, inside) {
+  const want = inside ? 95 : 75;
+  tourFov.h = tourFov.h < 0 ? want : tourFov.h + (want - tourFov.h) * (1 - Math.exp(-dt / 0.27));
+  const v = Math.min(110, 2 * Math.atan(Math.tan(tourFov.h * D2R / 2) / camera.aspect) / D2R);
+  if (Math.abs(v - camera.fov) > 0.01) { camera.fov = v; camera.updateProjectionMatrix(); }
+}
+// mini-plan de la visite guidée : murs du niveau courant (SEGS), position et cône du regard
+const tmap = $('tmap'), tmx = tmap.getContext('2d');
+const SEG_LV = { '-1': [], 0: [], 1: [] };
+function buildSegLv() { for (const lv of [-1, 0, 1]) { const z = LVZ[lv] + 1.2; SEG_LV[lv] = SEGS.filter(s => s.on === undefined && s.z0 <= z && s.z1 >= z); } }
+function drawTourMap() {
+  if (!SEG_LV[0].length) buildSegLv();
+  const dpr = Math.min(2, devicePixelRatio), W = tmap.clientWidth * dpr, H = tmap.clientHeight * dpr;
+  if (tmap.width !== W || tmap.height !== H) { tmap.width = W; tmap.height = H; }
+  tmx.clearRect(0, 0, W, H);
+  const lv = P.feet < -1 ? -1 : P.feet > 2.5 ? 1 : 0, inside = P.x > -10.6 && P.x < 31.6 && P.y > -0.7 && P.y < 12.7;
+  // dedans : la maison ; dehors : la maison et le jardin sud (piscine)
+  const b = inside ? [-10.8, -1, 31.8, 13] : [-12, -21, 34, 14];
+  const sc = Math.min(W / (b[2] - b[0]), H / (b[3] - b[1])), ox = (W - (b[2] - b[0]) * sc) / 2, oy = (H - (b[3] - b[1]) * sc) / 2;
+  const X = x => ox + (x - b[0]) * sc, Y = y => H - oy - (y - b[1]) * sc;
+  // pièces du niveau (fond), pièce courante un peu plus claire
+  for (const r of ROOMS) {
+    if (r.lv !== (inside ? lv : 0)) continue;
+    const [x0, y0, x1, y1] = r.r;
+    tmx.fillStyle = r === lastRoom ? 'rgba(255,255,255,0.95)' : 'rgba(255,255,255,0.55)';
+    tmx.fillRect(X(x0), Y(y1), (x1 - x0) * sc, (y1 - y0) * sc);
+  }
+  if (!inside) { tmx.fillStyle = 'rgba(200,225,232,0.8)'; tmx.fillRect(X(14), Y(-10), 12 * sc, 6 * sc); }
+  tmx.strokeStyle = 'rgba(70,68,64,0.85)'; tmx.lineWidth = Math.max(1, 1.1 * dpr); tmx.lineCap = 'round';
+  tmx.beginPath();
+  for (const s of SEG_LV[inside ? lv : 0]) { tmx.moveTo(X(s.x0), Y(s.y0)); tmx.lineTo(X(s.x1), Y(s.y1)); }
+  tmx.stroke();
+  // cône du regard (champ horizontal réel) et point
+  const px = X(P.x), py = Y(P.y), d = new THREE.Vector3(); camera.getWorldDirection(d);
+  const a = Math.atan2(-d.z, d.x), half = Math.atan(Math.tan(camera.fov * D2R / 2) * camera.aspect), R0 = 26 * dpr;
+  const g = tmx.createRadialGradient(px, py, 0, px, py, R0); g.addColorStop(0, 'rgba(40,40,40,0.35)'); g.addColorStop(1, 'rgba(40,40,40,0)');
+  tmx.fillStyle = g; tmx.beginPath(); tmx.moveTo(px, py); tmx.arc(px, py, R0, -a - half, -a + half); tmx.closePath(); tmx.fill();
+  tmx.fillStyle = '#1e1d1b'; tmx.beginPath(); tmx.arc(px, py, 3.2 * dpr, 0, Math.PI * 2); tmx.fill();
+  tmx.strokeStyle = '#fff'; tmx.lineWidth = 1.4 * dpr; tmx.stroke();
+}
 function tourFrame(dt) {
   tour.update(dt);
   const c = camera.position;
   P.x = c.x; P.y = -c.z; P.feet = c.y - 1.62;
   const r = roomAt(P.x, P.y, P.feet + 0.5);
+  setTourFov(dt, !!r);
+  if (frame % 3 === 0) drawTourMap();
   fill.intensity = r ? (r.lv === -1 ? 0.9 : 0.45) * (0.6 + 0.4 * (1 - sunI / 3.4)) : 0;
   lastRoom = r;
   cullVisit();

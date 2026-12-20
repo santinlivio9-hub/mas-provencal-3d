@@ -1,5 +1,6 @@
 // Visite guidée : parcours caméra défini par des points clés (repère plan : x est, y nord, z hauteur des yeux absolue)
 import * as THREE from 'three';
+import { ROOM, OPENINGS, LVZ } from './house.js';
 
 // p : position de la caméra · l : point regardé · v : vitesse d'arrivée (m/s) · hold : pause (s) à l'arrivée
 // cap : légende affichée à partir de ce point · act : action à l'arrivée · cut : coupe franche (fondu) vers ce point
@@ -22,30 +23,30 @@ export const KEYS = [
   // ---- entrée, WC, couloir, bureau, suite parentale
   { cut: true, p: [9, 11.4, 1.65], l: [9, 8, 1.5], cap: 'Entrée' },
   { p: [8.9, 10.1, E], l: [6, 9.5, 1.4], v: 1 },
-  { p: [8.15, 9.65, E], l: [5, 9.5, 1.2], v: 0.9, cap: 'WC et vestiaire', hold: 0.6 },   // porte x = 7, y = 9,5
+  { p: [8.15, 9.65, E], l: [5, 9.5, 1.2], v: 0.9, cap: 'WC et vestiaire', room: 'wc', hold: 0.6 },   // porte x = 7, y = 9,5
   { p: [8.9, 8.0, E], l: [11, 7.6, 1.5], v: 1.1 },
   { p: [10.4, 7.6, E], l: [13, 7.6, 1.5], v: 1 },                               // passage x = 11, y = 7,6
   { p: [12.4, 7.6, E], l: [17.5, 7.8, 1.5], v: 1, cap: 'Couloir' },
   { p: [13.0, 7.95, E], l: [13.5, 10, 1.4], v: 0.9 },                            // porte du bureau x = 13, y = 8,2
-  { p: [13.0, 9.1, E], l: [16, 10.6, 1.1], v: 0.9, cap: 'Bureau', hold: 0.8 },
+  { p: [13.0, 9.1, E], l: [16, 10.6, 1.1], v: 0.9, cap: 'Bureau', room: 'bureau', hold: 0.8 },
   { p: [13.0, 7.9, E], l: [16, 7.6, 1.5], v: 1 },
   { p: [15.2, 7.6, E], l: [17.5, 7.6, 1.5], v: 1.1 },
   { p: [17.45, 7.6, E], l: [17.5, 5, 1.4], v: 1 },                               // porte x = 17,5, y = 7
-  { p: [17.5, 6.1, E], l: [21.5, 3, 0.9], v: 0.9, cap: 'Suite parentale', hold: 0.9 },
+  { p: [17.5, 6.1, E], l: [21.5, 3, 0.9], v: 0.9, cap: 'Suite parentale', room: 'chambre', hold: 0.9 },
   { p: [19.4, 5.8, E], l: [19.5, 9, 1.4], v: 0.9 },
-  { p: [19.5, 7.9, E], l: [19.5, 11.6, 1.3], v: 0.8, cap: 'Dressing', hold: 0.6 },     // porte x = 19,5, y = 7
+  { p: [19.5, 7.9, E], l: [19.5, 11.6, 1.3], v: 0.8, cap: 'Dressing', room: 'dressing', hold: 0.6 },     // porte x = 19,5, y = 7
   { p: [19.8, 9.5, E], l: [23, 9.5, 1.3], v: 0.8 },
-  { p: [22.0, 9.5, E], l: [23.6, 10.6, 1.1], v: 0.8, cap: "Salle d'eau", hold: 0.7 },  // porte x = 21, y = 9,5
+  { p: [22.0, 9.5, E], l: [23.6, 10.6, 1.1], v: 0.8, cap: "Salle d'eau", room: 'sdbp', hold: 0.7 },  // porte x = 21, y = 9,5
   // ---- salon, cuisine, cellier, terrasse, piscine, pool house, home gym
   { cut: true, p: [9.0, 6.4, E], l: [12, 4, 1.5], cap: 'Salon cathédrale' },
   { p: [10.6, 5.2, E], l: [13, 3.5, 2], v: 1 },
   { p: [12.2, 4.6, E], l: [12.5, 3.6, 6.2], v: 0.9, hold: 2 },
   { p: [10.6, 3.6, E], l: [6, 3.5, 1.2], v: 0.9 },
   { p: [9.2, 3.5, E], l: [4, 3.5, 1.2], v: 1 },                                  // porte vitrée x = 8, y = 3,5
-  { p: [6.8, 3.5, E], l: [1, 3.5, 1.1], v: 1, cap: 'Cuisine', hold: 0.8 },
+  { p: [6.8, 3.5, E], l: [1, 3.5, 1.1], v: 1, cap: 'Cuisine', room: 'cuisine', hold: 0.8 },
   { p: [6.3, 5.6, E], l: [2, 6.5, 1.3], v: 0.9 },
   { p: [3.2, 5.85, E], l: [2, 9, 1.3], v: 0.9 },
-  { p: [2.0, 6.3, E], l: [2, 10.5, 1.2], v: 0.8, cap: 'Cellier', hold: 0.6 },          // porte x = 2, y = 7
+  { p: [2.0, 6.3, E], l: [2, 10.5, 1.2], v: 0.8, cap: 'Cellier', room: 'cellier', hold: 0.6 },          // porte x = 2, y = 7
   { p: [4.0, 5.8, E], l: [6.5, 3, 1.3], v: 1 },
   { p: [6.4, 4.6, E], l: [6.3, 1, 1.3], v: 1 },
   { p: [6.3, 1.4, E], l: [4, -1, 1.4], v: 1 },
@@ -64,7 +65,7 @@ export const KEYS = [
   { p: [27.75, -3.5, E], l: [29.8, 0, 1.4], v: 1.2 },
   { p: [29.0, -1.3, E], l: [29.8, 1, 1.4], v: 1 },
   { p: [29.8, -0.3, E], l: [28, 3, 1.3], v: 0.9 },                               // baie coulissante x = 29,15 à 30,4
-  { p: [29.8, 0.6, E], l: [25.5, 3.6, 1.1], v: 0.8, cap: 'Home gym', hold: 0.8 },
+  { p: [29.8, 0.6, E], l: [25.5, 3.6, 1.1], v: 0.8, cap: 'Home gym', room: 'gym', from: [29.8, 0.45], hold: 0.8 },
   // ---- potager et verger
   { cut: true, p: [-3.2, -10.6, 1.75], l: [-6, -4.5, 0.6], cap: 'Potager et verger' },
   { p: [-5.5, -10.8, 1.75], l: [-10, -6, 0.6], v: 1.1 },
@@ -74,21 +75,21 @@ export const KEYS = [
   { p: [10.6, 7.3, 3.1 + E], l: [7, 7.4, 4.5], v: 1 },
   { p: [8.6, 7.45, 3.1 + E], l: [6, 7.3, 4.5], v: 1 },                          // passage x = 8, y = 7,5
   { p: [6.6, 7.3, 3.1 + E], l: [6, 4, 4.2], v: 1 },
-  { p: [6.0, 7.15, 3.1 + E], l: [6, 2.5, 3.9], v: 0.8, cap: 'Chambre enfant 2', hold: 0.6 },   // porte x = 6, y = 6,5
-  { p: [5.4, 7.35, 3.1 + E], l: [5.0, 10.6, 4.0], v: 0.8, cap: 'Salle de bain', hold: 0.6 },   // porte x = 5,4, y = 8
-  { p: [2.1, 7.2, 3.1 + E], l: [2, 2.5, 3.9], v: 1, cap: 'Chambre enfant 1', hold: 0.6 },      // porte x = 2, y = 6,5
-  { p: [2.0, 7.35, 3.1 + E], l: [1.8, 11, 3.9], v: 0.5, cap: 'Chambre enfant 3', hold: 0.6 },  // porte x = 2, y = 8
+  { p: [6.0, 7.15, 3.1 + E], l: [6, 2.5, 3.9], v: 0.8, cap: 'Chambre enfant 2', room: 'ch2', hold: 0.6 },   // porte x = 6, y = 6,5
+  { p: [5.4, 7.35, 3.1 + E], l: [5.0, 10.6, 4.0], v: 0.8, cap: 'Salle de bain', room: 'sdbc', hold: 0.6 },   // porte x = 5,4, y = 8
+  { p: [2.1, 7.2, 3.1 + E], l: [2, 2.5, 3.9], v: 1, cap: 'Chambre enfant 1', room: 'ch1', hold: 0.6 },      // porte x = 2, y = 6,5
+  { p: [2.0, 7.35, 3.1 + E], l: [1.8, 11, 3.9], v: 0.5, cap: 'Chambre enfant 3', room: 'ch3', hold: 0.6 },  // porte x = 2, y = 8
   { p: [5.0, 7.3, 3.1 + E], l: [9, 7.4, 4.5], v: 1.1 },
   { p: [8.6, 7.45, 3.1 + E], l: [12, 7.4, 4.5], v: 1.2 },
   { p: [12.0, 7.35, 3.1 + E], l: [16, 8, 4.5], v: 1.2 },
   { p: [15.6, 7.6, 3.1 + E], l: [18, 8, 4.5], v: 1.2 },
   { p: [17.6, 8.0, 3.1 + E], l: [18.6, 6, 4.4], v: 1 },                          // passage x = 17, y = 8
-  { p: [18.6, 7.2, 3.1 + E], l: [20, 3, 3.9], v: 0.9, cap: "Chambre d'invité" },        // porte x = 18,6, y = 6,5
+  { p: [18.6, 7.2, 3.1 + E], l: [20, 3, 3.9], v: 0.9, cap: "Chambre d'invité", room: 'invite' },        // porte x = 18,6, y = 6,5
   { p: [18.9, 5.6, 3.1 + E], l: [22, 2.5, 3.8], v: 0.9, hold: 0.6 },
-  { p: [21.9, 5.4, 3.1 + E], l: [22, 9.5, 4.0], v: 0.9, cap: "Salle d'eau invité", hold: 0.6 }, // porte x = 22, y = 6,5
+  { p: [21.9, 5.4, 3.1 + E], l: [22, 9.5, 4.0], v: 0.9, cap: "Salle d'eau invité", room: 'sdei', via: [[22.35, 5.2]], hold: 0.6 }, // porte x = 22, y = 6,5
   { p: [19.0, 5.7, 3.1 + E], l: [18.6, 8, 4.3], v: 1 },
   { p: [18.65, 7.3, 3.1 + E], l: [18.7, 10, 4.2], v: 0.9 },
-  { p: [18.7, 8.3, 3.1 + E], l: [17.4, 11.2, 3.9], v: 0.8, cap: 'Lingerie', hold: 0.6 },     // porte x = 18,7, y = 9
+  { p: [18.7, 8.3, 3.1 + E], l: [17.4, 11.2, 3.9], v: 0.8, cap: 'Lingerie', room: 'linge', hold: 0.6 },     // porte x = 18,7, y = 9
   // ---- sous-sol (pas de rendu des caméras de surveillance pendant la visite guidée)
   { cut: true, p: [10.4, 7.7, E], l: [10.4, 11, -1.5], cap: 'Escalier de cave' },
   { p: [10.4, 9.8, cz(9.8) + E], l: [10.4, 12, -1.6], v: 0.6 },
@@ -96,7 +97,7 @@ export const KEYS = [
   { p: [11.9, 11.35, -2.8 + E], l: [14, 10.6, -1.5], v: 0.7, cap: 'Cave voûtée' },      // passage x = 11,2, y = 11,5
   { p: [12.0, 10.55, -2.8 + E], l: [14, 10.6, -1.6], v: 0.6, hold: 2, act: 'secret' },   // casier pivotant
   { p: [13.3, 10.6, -2.8 + E], l: [16, 10, -1.4], v: 0.7 },
-  { p: [14.7, 10.6, -2.8 + E], l: [17, 9, -1.6], v: 0.7, cap: 'Bunker · salle de garde' },
+  { p: [14.7, 10.6, -2.8 + E], l: [17, 9, -1.6], v: 0.7, cap: 'Bunker · salle de garde', room: 'garde' },
   { p: [16.2, 9.6, -2.8 + E], l: [18.5, 7, -1.5], v: 0.8, hold: 0.7 },
   { p: [18.5, 8.0, -2.8 + E], l: [18.5, 5, -1.4], v: 0.8 },                      // porte x = 18,5, y = 7
   { p: [18.5, 6.5, -2.8 + E], l: [22.5, 6.5, -1.3], v: 0.7 },
@@ -111,7 +112,47 @@ export const KEYS = [
 const SUN0 = 17.5, SUN1 = 20.5;
 // réglage global du rythme : vitesses ci-dessus x2,8 au sol (x1,4 par rapport à la version précédente), x3,5 en survol ;
 // les pauses sont données en secondes (0,6 à 1 s, 2 s pour le salon cathédrale et le casier secret)
-const PACE = { ground: 2.8, air: 3.5, sunset: 2.0, hold: 1 };
+const PACE = { ground: 2.2, air: 3.0, sunset: 1.8, hold: 1 };   // travellings plus lents (passe 3)
+
+// recadrage des arrêts « pièce » : la caméra se place dans l'encadrement de la porte par laquelle on arrive
+// (0,35 m à l'intérieur), à 1,45 m de haut, et vise le centre de la pièce (ou k.poi) 6° sous l'horizon,
+// pour montrer la pièce entière en grand angle plutôt qu'un objet
+const EYE = 1.45, DOORS = /^(door|open|glassdoor|secret|entry)$/;
+function frameRoom(k) {
+  const r = ROOM[k.room]; if (!r) return;
+  const [x0, y0, x1, y1] = r.r, base = LVZ[r.lv];
+  let best = k.from ? { cx: k.from[0], cy: k.from[1], n: [0, 0] } : null, bd = 1e9;
+  if (!best) for (const op of OPENINGS) {
+    if (op.lv !== r.lv || !DOORS.test(op.k)) continue;
+    let n = null, cx, cy;
+    if (op.ax === 'x' && op.a > x0 && op.a < x1) { if (Math.abs(op.c - y0) < 0.01) n = [0, 1]; else if (Math.abs(op.c - y1) < 0.01) n = [0, -1]; cx = op.a; cy = op.c; }
+    if (op.ax === 'y' && op.a > y0 && op.a < y1) { if (Math.abs(op.c - x0) < 0.01) n = [1, 0]; else if (Math.abs(op.c - x1) < 0.01) n = [-1, 0]; cx = op.c; cy = op.a; }
+    if (!n) continue;
+    const d = Math.hypot(cx - k.p[0], cy - k.p[1]); if (d < bd) { bd = d; best = { cx, cy, n }; }
+  }
+  if (!best) return;
+  const inset = k.inset ?? 0.35, px = best.cx + best.n[0] * inset, py = best.cy + best.n[1] * inset;
+  const cx = k.poi ? k.poi[0] : (x0 + x1) / 2, cy = k.poi ? k.poi[1] : (y0 + y1) / 2;
+  const dist = Math.max(1, Math.hypot(cx - px, cy - py));
+  k.p = [px, py, base + EYE]; k.l = [cx, cy, base + EYE - Math.tan(6 * Math.PI / 180) * dist];
+  if (!k.from) k.door = { cx: best.cx, cy: best.cy, n: best.n };
+}
+for (const k of KEYS) if (k.room) frameRoom(k);
+// approche par la porte : un point 0,5 m devant la porte avant l'arrêt et le même point après,
+// pour que la courbe passe droit dans l'encadrement (jamais à travers un montant)
+{
+  const out = [];
+  KEYS.forEach((k, i) => {
+    if (!k.door || k.cut) { out.push(k); return; }
+    const d = k.door, o = [d.cx - d.n[0] * 0.5, d.cy - d.n[1] * 0.5, k.p[2]], nx = KEYS[i + 1];
+    for (const v of k.via || []) out.push({ p: [v[0], v[1], k.p[2]], l: k.l, v: 0.9 });
+    out.push({ p: o, l: k.l, v: 0.8 }, k);
+    // on ressort par la porte seulement si la suite du parcours est hors de la pièce
+    const r = ROOM[k.room].r, inRoom = nx && !nx.cut && nx.p[0] > r[0] && nx.p[0] < r[2] && nx.p[1] > r[1] && nx.p[1] < r[3];
+    if (!inRoom) { out.push({ p: o, l: nx && !nx.cut ? nx.p : k.l, v: 0.8 }); for (const v of [...(k.via || [])].reverse()) out.push({ p: [v[0], v[1], k.p[2]], l: nx ? nx.p : k.l, v: 0.9 }); }
+  });
+  KEYS.splice(0, KEYS.length, ...out);
+}
 
 // conversion plan -> Three
 const V = (p) => new THREE.Vector3(p[0], p[2], -p[1]);
@@ -195,6 +236,11 @@ export function createTour(ctx) {
       u = (g.i - 1 + f) / n;
     }
     c.pos.getPoint(u, out); c.look.getPoint(u, outLook);
+    // pause : léger travelling avant de 30 cm (l'image n'est jamais figée), rendu progressivement au segment suivant
+    let hk = null, a = 0;
+    if (g.still && !g.k) { hk = shots[g.s][g.i]; a = sstep(Math.min(1, (t - g.t0) / g.dur)); }
+    else if (!g.still && k > 0 && segs[k - 1].still && !segs[k - 1].k) { const h = segs[k - 1]; hk = shots[h.s][h.i]; a = 1 - sstep(Math.min(1, (t - g.t0) / g.dur)); }
+    if (hk && a > 0) { const dx = hk.l[0] - hk.p[0], dy = hk.l[1] - hk.p[1], L = Math.hypot(dx, dy) || 1; out.x += dx / L * 0.3 * a; out.z -= dy / L * 0.3 * a; outLook.x += dx / L * 0.3 * a; outLook.z -= dy / L * 0.3 * a; }
     return k;
   }
   // départ arrêté, vitesse nominale à l'arrivée (durée allongée ×1,35) : f(0)=0, f'(0)=0, f(1)=1, f'(1)=1,35
@@ -202,7 +248,7 @@ export function createTour(ctx) {
 
   function start() {
     st.on = true; st.paused = false; st.t = 0; st.seg = -1; st.cap = ''; st.lastEnv = -9;
-    st.hour0 = ctx.getHour();
+    st.hour0 = ctx.getHour(); st.yaw = undefined;
     doors = null;
     ctx.setHour(SUN0, true);
     poseAt(0, pos, look);
@@ -235,8 +281,15 @@ export function createTour(ctx) {
     // caméra : orientation lissée vers le point regardé
     const cam = ctx.camera;
     const cut = segs[k].still && segs[k].k?.cut && t - segs[k].t0 < 0.05;
-    m4.lookAt(pos, look, up); q.setFromRotationMatrix(m4);
-    if (cut || st.t < 0.05) cam.quaternion.copy(q); else cam.quaternion.slerp(q, 1 - Math.exp(-dt / 0.28));
+    const dx = look.x - pos.x, dy = look.y - pos.y, dz = look.z - pos.z;
+    const ty = Math.atan2(-dx, -dz), tp = Math.atan2(dy, Math.hypot(dx, dz));
+    if (cut || st.t < 0.05 || st.yaw === undefined) { st.yaw = ty; st.pitch = tp; }
+    else {
+      const kk = 1 - Math.exp(-dt / 0.4);
+      st.yaw += Math.atan2(Math.sin(ty - st.yaw), Math.cos(ty - st.yaw)) * kk;
+      st.pitch += (tp - st.pitch) * kk;
+    }
+    cam.rotation.set(st.pitch, st.yaw, 0, 'YXZ');
     cam.position.copy(pos);
     // coucher de soleil sur le dernier plan
     if (t >= sunT0) {
