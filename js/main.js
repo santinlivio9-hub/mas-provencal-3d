@@ -10,7 +10,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { MODELS } from './models.js';
 import { buildTextures, MAT, T, setFloor } from './tex.js';
 import { buildHouse, ROOMS, ROOM, SEGS, INTER, ANIM, STAIRS, stairZ, floorExists, roomAt, LVZ, inRect, OPENINGS, isExterior, under } from './house.js';
-import { bakeRooms, setBakeDay } from './bake.js';
+import { LM, prepareLightmaps, loadLightmaps, setLightmapTime } from './lightmap.js';
 import { createGrass } from './veg.js';
 import { initKTX, KTX } from './ktx.js';
 import { buildSite, SITE } from './site.js';
@@ -25,6 +25,7 @@ const isTouch = matchMedia('(pointer:coarse)').matches;
 const LVN = { '-1': 'Sous-sol', 0: 'Rez-de-chaussée', 1: 'Étage' };
 const KEY = 'mas-provencal-v1';
 const URLP = new URLSearchParams(location.search);
+const BAKE_EXPORT = URLP.get('bake') === 'export';
 if (URLP.get('cinema') === '1') document.body.classList.add('cinema');
 
 // ---------- rendu ----------
@@ -131,7 +132,16 @@ function sunFromHour(h) {
 }
 // ombres : toute demande passe par ici ; rien sous terre (ni dans l'escalier de cave), reprise 300 ms après la remontée
 let shadowDirty = false, shadowHold = 0, lastShadowFrame = -9;
-const shadowBlocked = () => (state.mode === 'visit' || state.tour) && (cullKey !== 'up' || performance.now() < shadowHold);
+const shadowBlocked = () => (state.mode === 'visit' || state.tour) && (cullKey !== 'up' || indoorLM || performance.now() < shadowHold);
+// à l'intérieur, avec les lightmaps chargées : ni soleil temps réel ni calcul d'ombres (la lumière est dans les cartes)
+let indoorLM = false;
+const sunNow = () => (cullKey && cullKey !== 'up') || indoorLM ? 0 : sunI;
+function updateIndoor() {
+  const want = LM.ok && (state.mode === 'visit' || state.tour) && inRect([-10.4, -0.4, 31.4, 12.4], P.x, P.y);
+  if (want === indoorLM) return;
+  indoorLM = want; sun.intensity = sunNow();
+  if (!want) { shadowHold = performance.now() + 200; shadowBox.size = -1; placeShadow(); }
+}
 function requestShadow() { shadowDirty = true; }
 let placePending = false, sunI = 0;
 function flushShadow() {
@@ -156,12 +166,11 @@ function setHour(h, regenEnv = true) {
   const day = THREE.MathUtils.smoothstep(el / D2R, -4, 12);
   const warm = 1 - THREE.MathUtils.smoothstep(el / D2R, 2, 35);
   sun.color.setRGB(1, 1 - warm * 0.28, 1 - warm * 0.55);
-  sunI = 3.4 * day; sun.intensity = cullKey && cullKey !== 'up' ? 0 : sunI;   // pas de soleil sous terre
+  sunI = 3.4 * day; sun.intensity = sunNow();   // pas de soleil sous terre
   hemi.intensity = 0.1 + 1.0 * day;
   hemi.color.setRGB(0.5 + 0.47 * day, 0.58 + 0.36 * day, 0.85 + 0.03 * day);
   const night = 1 - THREE.MathUtils.smoothstep(el / D2R, -6, 4);
   nightF = night;
-  setBakeDay(day);
   stars.material.opacity = night; moonLight.intensity = 0.32 * night;
   stars.visible = moon.visible = night > 0.02 && sky.visible;
   renderer.toneMappingExposure = (0.82 + night * 0.35) * tmExpo(night);
@@ -169,6 +178,7 @@ function setHour(h, regenEnv = true) {
   fogBase.setRGB(0.85 - night * 0.7, 0.88 - night * 0.7, 0.92 - night * 0.62); applyFog();
   // éclairages du soir
   const lit = THREE.MathUtils.smoothstep(h, 19.3, 20.6) + (h < 7 ? 1 : 0);
+  setLightmapTime(day, Math.min(1, lit));
   MAT.bulb.emissiveIntensity = lit * 4;
   MAT.shade.emissiveIntensity = lit * 0.55;
   for (const L of eveningLights) L.intensity = L.userData.base * lit;
@@ -311,8 +321,12 @@ async function init() {
   prog(0.86, 'Finitions…'); await tick();
   setupGlass(); setupContact(); tuneFloors();
   prog(0.88, 'Lumière des pièces…'); await tick();
-  const bk = bakeRooms({ ROOMS, OPENINGS, LVZ, isExterior, under, MAT });
-  console.info(`Éclairage précalculé : ${bk.count} matériaux en ${bk.ms.toFixed(0)} ms`);
+  const lmTargets = prepareLightmaps({ ROOMS, LVZ, under, MAT });
+  if (BAKE_EXPORT) window.__lmTargets = lmTargets;
+  else if (URLP.get('lm') !== '0') {
+    await loadLightmaps(ROOMS, KTX.loader, 'assets/lightmaps/', a => prog(0.88 + a * 0.02, 'Lumière précalculée des pièces…'));
+    console.info(LM.ok ? `Lightmaps : ${Object.keys(LM.rooms).length} pièces, ${(LM.bytes / 1048576).toFixed(1)} Mo en ${LM.ms.toFixed(0)} ms` : 'Lightmaps : repli temps réel');
+  }
   calmColors();
   grass = createGrass(G.ext, {
     region: [-16, -24, 37, 18],
@@ -368,6 +382,28 @@ async function init() {
   $('loading').classList.add('done');
   setTimeout(() => $('loading').remove(), 700);
   renderer.shadowMap.needsUpdate = true;
+  if (BAKE_EXPORT) window.__bakeExport = async () => {
+    const { exportBake } = await import('./bakeexport.js');
+    const { lmSize } = await import('./lightmap.js');
+    const sunAt = h => { const { el, dir } = sunFromHour(h); const warm = 1 - THREE.MathUtils.smoothstep(el / D2R, 2, 35); return { dir: dir.toArray(), el: el / D2R, color: [1, 1 - warm * 0.28, 1 - warm * 0.55], intensity: 3.4 * THREE.MathUtils.smoothstep(el / D2R, -4, 12) }; };
+    const r = await exportBake({
+      groups: [G.ss, G.rdc, G.et, G.roof, G.ceil0, G.ceilSS], targets: window.__lmTargets,
+      skipMats: new Set([MAT.shade, MAT.bulb, MAT.concrete].filter(Boolean)),
+      skipRoots: new Set(ANIM.filter(a => a.prop === 'ry').map(a => a.o)),   // portes : cuites ouvertes
+      meta: {
+        rooms: ROOMS.map(r => ({ id: r.id, lv: r.lv, r: r.r, size: lmSize(r), base: LVZ[r.lv] })),
+        sun: { day: sunAt(15), eve: sunAt(21) },
+        lamps: FX.lamps.map(p => ({ p, c: 0xffb46a, i: 7 })), always: FX.always.map(a => ({ p: a.p, c: a.c, i: a.i })),
+        fire: { p: FX.firePos, c: 0xff9c55, day: 1.2, eve: 5 }, terrace: { p: SITE.lights.terrace, c: 0xffc070, i: 10 }, pool: { p: SITE.lights.pool, c: 0x6fe0ff, i: 22 },
+        hemi: { day: 1.1, eve: 0.1 },
+        spots: (FX.spots || []).map(p => ({ p, c: 0xffd2a0, i: p[2] > 4 ? 10 : 4 })),
+      },
+    });
+    const u8 = new Uint8Array(r.glb); let bin = '';
+    for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+    window.__bakeB64 = btoa(bin);
+    return { size: u8.length, meta: r.meta };
+  };
   window.__mas = { vit, startVitrine, exitVitrine, LOOK, setClay, ANIM, GLASS, CONTACT, DBG, feeds, cullState: () => cullKey, scene, nav, setSpeed, moveVisit, tour, SEGS, grass: () => grass, KTX, stars, MODELS, setQuality, floorAt, collide, keys, setMode, teleport, setOrbitView, setHour, renderer, state, P, ROOM, camera, orbit, applyLevels, interactAt, INTER };
   loop();
 }
@@ -671,6 +707,7 @@ let cullKey = '', nearSS = false;
 const CAVE = [9.4, 7.9, 11.4, 12.2];          // emprise de l'escalier de cave (plan)
 const inCave = m => P.x > CAVE[0] - m && P.x < CAVE[2] + m && P.y > CAVE[1] - m && P.y < CAVE[3] + m;
 function cullVisit() {
+  updateIndoor();
   let k = cullKey || (P.feet < -0.9 ? 'ss' : 'up');
   if (k === 'up') { if (P.feet < -0.3 && inCave(0)) k = 'stair'; else if (P.feet < -0.9) k = 'ss'; }
   else if (k === 'stair') { if (P.feet > -0.1) k = 'up'; else if (!inCave(0.3)) k = P.feet < -0.9 ? 'ss' : P.feet > -0.3 ? 'up' : 'stair'; }
@@ -684,13 +721,13 @@ function cullVisit() {
 }
 function setCull(k) {
   const from = cullKey; cullKey = k;
-  if (!k) { nearSS = false; sun.intensity = sunI; return; }
+  if (!k) { nearSS = false; indoorLM = false; sun.intensity = sunNow(); requestShadow(); return; }
   const up = k === 'up', below = k === 'ss';
   G.ss.visible = G.ceilSS.visible = !up || nearSS;
   G.rdc.visible = true;
   G.ceil0.visible = !below;
   G.et.visible = G.roof.visible = G.ext.visible = sky.visible = up;
-  sun.intensity = up ? sunI : 0;
+  sun.intensity = sunNow();
   stars.visible = moon.visible = up && nightF > 0.02;
   // remontée : une seule mise à jour des ombres, 300 ms plus tard
   if (up && from && from !== 'up') { shadowHold = performance.now() + 300; shadowBox.size = -1; requestShadow(); }

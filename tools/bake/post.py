@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+# Étape 3 du précalcul : débruitage OpenImageDenoise, encodage, KTX2, manifeste.
+# python3 tools/bake/post.py   (variables : OIDN=chemin/oidnDenoise, TOKTX=chemin/toktx)
+# Entrée : out/raw/<pièce>_<jeu>.pfm (bake.py). Sortie : assets/lightmaps/<pièce>_<jeu>.ktx2 + manifest.json.
+# Codage : texel = sqrt(B / RANGE) sur 8 bits (précision là où l'œil en a besoin : dans les ombres).
+import json, os, subprocess, sys, tempfile
+import numpy as np
+from PIL import Image
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
+RAW = os.environ.get('RAW', os.path.join(HERE, 'out', 'raw'))
+DST = os.path.join(ROOT, 'assets', 'lightmaps')
+OIDN = os.environ.get('OIDN', 'oidnDenoise')
+TOKTX = os.environ.get('TOKTX', 'toktx')
+RANGE = 8.0          # éclairement Three.js max codé (au-delà : écrêté, taches de soleil « brûlées »)
+TARGET = {'day': 0.95, 'eve': 0.5}   # éclairement Three.js visé pour un mur typique (médiane de la pièce)
+ADAPT = 0.75         # part de l'écart entre pièces compensée (1 = toutes les pièces au même niveau, 0 = physique brut)
+GMAX = 3.0           # une pièce très sombre n'est pas relevée plus de 3x au-dessus du gain de référence
+os.makedirs(DST, exist_ok=True)
+meta = json.load(open(os.path.join(HERE, 'out', 'meta.json')))
+
+def read_pfm(p):
+    with open(p, 'rb') as f:
+        assert f.readline().strip() == b'PF'
+        w, h = map(int, f.readline().split()); f.readline()
+        return np.frombuffer(f.read(), dtype='<f4').reshape(h, w, 3)
+def write_pfm(p, a):
+    with open(p, 'wb') as f:
+        f.write(f'PF\n{a.shape[1]} {a.shape[0]}\n-1.0\n'.encode()); f.write(np.ascontiguousarray(a, dtype='<f4').tobytes())
+
+LUM = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+rooms, data = {}, {}
+tmp = tempfile.mkdtemp()
+# 1) débruitage + médiane de chaque pièce (texels utilisés seulement)
+for r in meta['rooms']:
+    rid = r['id']
+    if not all(os.path.exists(os.path.join(RAW, f'{rid}_{s}.pfm')) for s in ('day', 'eve')): continue
+    for s in ('day', 'eve'):
+        src, den = os.path.join(RAW, f'{rid}_{s}.pfm'), os.path.join(tmp, f'{rid}_{s}.pfm')
+        subprocess.run([OIDN, '--hdr', src, '-o', den], check=True, capture_output=True)
+        a = np.maximum(read_pfm(den), 0)
+        used = read_pfm(src).sum(axis=2) > 0
+        lum = (a @ LUM)[used]
+        data[rid, s] = (a, float(np.median(lum)) if lum.size else 1e-4)
+    rooms[rid] = {}
+# 2) gain par pièce et par jeu : exposition « photographe » partielle autour de la médiane des pièces
+gains = {}
+for s in ('day', 'eve'):
+    meds = [data[k][1] for k in data if k[1] == s]
+    ref = float(np.median(meds))
+    g0 = TARGET[s] / (np.pi * ref)
+    for rid in rooms:
+        m = max(data[rid, s][1], 1e-6)
+        g = min(g0 * (ref / m) ** ADAPT, g0 * GMAX)
+        gains[rid, s] = min(g, 1.5 * TARGET[s] / (np.pi * m))      # une pièce très claire ne dépasse pas 1,5x la cible
+    print(f'{s} : médiane de référence {ref:.4f}, gain de référence {g0:.1f}')
+# sous-sol : mêmes lampes jour et nuit -> même exposition
+for r in meta['rooms']:
+    if r['lv'] == -1 and r['id'] in rooms: gains[r['id'], 'eve'] = gains[r['id'], 'day'] * data[r['id'], 'day'][1] / max(data[r['id'], 'eve'][1], 1e-6)
+# 3) codage sqrt sur 8 bits de l'éclairement Three.js (π·B·gain), KTX2 UASTC
+for rid, e in rooms.items():
+    for s in ('day', 'eve'):
+        a, med = data[rid, s]
+        q = np.pi * a * gains[rid, s]
+        png = os.path.join(tmp, f'{rid}_{s}.png')
+        enc = np.sqrt(np.clip(q / RANGE, 0, 1))[::-1]          # PFM : bas -> haut ; PNG : haut -> bas
+        Image.fromarray(np.round(enc * 255).astype(np.uint8), 'RGB').save(png)
+        out = os.path.join(DST, f'{rid}_{s}.ktx2')
+        subprocess.run([TOKTX, '--t2', '--encode', 'uastc', '--uastc_quality', '2', '--uastc_rdo_l', '2', '--zcmp', '19',
+                        '--genmipmap', '--assign_oetf', 'linear', '--target_type', 'RGB', out, png], check=True)
+        e[s] = f'{rid}_{s}.ktx2'; e[s + 'Gain'] = round(gains[rid, s], 2); e[s + 'Med'] = round(np.pi * med * gains[rid, s], 3)
+        print(f'{rid} {s} : médiane {med:.4f}, gain {gains[rid, s]:.0f}, mur typique {e[s + "Med"]:.2f}, {os.path.getsize(out) / 1024:.0f} Ko', flush=True)
+
+total = sum(os.path.getsize(os.path.join(DST, f)) for f in os.listdir(DST) if f.endswith('.ktx2'))
+man = {'version': 1, 'range': RANGE, 'gain': 1, 'bytes': total,
+       'rooms': {k: {'day': v['day'], 'eve': v['eve'], 'gain': [v['dayGain'], v['eveGain']], 'typ': [v['dayMed'], v['eveMed']]} for k, v in rooms.items()}}
+json.dump(man, open(os.path.join(DST, 'manifest.json'), 'w'), indent=1)
+print(f'{len(rooms)} pièces, total {total / 1048576:.1f} Mo')

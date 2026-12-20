@@ -1,0 +1,344 @@
+{
+ "version": 1,
+ "range": 8.0,
+ "gain": 1,
+ "bytes": 15331653,
+ "rooms": {
+  "garage": {
+   "day": "garage_day.ktx2",
+   "eve": "garage_eve.ktx2",
+   "gain": [
+    112.44,
+    370.41
+   ],
+   "typ": [
+    1.038,
+    0.349
+   ]
+  },
+  "cuisine": {
+   "day": "cuisine_day.ktx2",
+   "eve": "cuisine_eve.ktx2",
+   "gain": [
+    51.83,
+    2.41
+   ],
+   "typ": [
+    1.344,
+    0.75
+   ]
+  },
+  "cellier": {
+   "day": "cellier_day.ktx2",
+   "eve": "cellier_eve.ktx2",
+   "gain": [
+    205.52,
+    100.41
+   ],
+   "typ": [
+    0.849,
+    0.539
+   ]
+  },
+  "wc": {
+   "day": "wc_day.ktx2",
+   "eve": "wc_eve.ktx2",
+   "gain": [
+    440.21,
+    290.35
+   ],
+   "typ": [
+    0.651,
+    0.378
+   ]
+  },
+  "hall": {
+   "day": "hall_day.ktx2",
+   "eve": "hall_eve.ktx2",
+   "gain": [
+    105.32,
+    25.98
+   ],
+   "typ": [
+    1.061,
+    0.75
+   ]
+  },
+  "salon": {
+   "day": "salon_day.ktx2",
+   "eve": "salon_eve.ktx2",
+   "gain": [
+    24.79,
+    1.33
+   ],
+   "typ": [
+    1.425,
+    0.75
+   ]
+  },
+  "couloir": {
+   "day": "couloir_day.ktx2",
+   "eve": "couloir_eve.ktx2",
+   "gain": [
+    366.55,
+    1.97
+   ],
+   "typ": [
+    0.7,
+    0.75
+   ]
+  },
+  "bureau": {
+   "day": "bureau_day.ktx2",
+   "eve": "bureau_eve.ktx2",
+   "gain": [
+    130.48,
+    2.34
+   ],
+   "typ": [
+    0.988,
+    0.75
+   ]
+  },
+  "chambre": {
+   "day": "chambre_day.ktx2",
+   "eve": "chambre_eve.ktx2",
+   "gain": [
+    46.54,
+    4.9
+   ],
+   "typ": [
+    1.393,
+    0.75
+   ]
+  },
+  "dressing": {
+   "day": "dressing_day.ktx2",
+   "eve": "dressing_eve.ktx2",
+   "gain": [
+    208.23,
+    284.5
+   ],
+   "typ": [
+    0.845,
+    0.381
+   ]
+  },
+  "sdbp": {
+   "day": "sdbp_day.ktx2",
+   "eve": "sdbp_eve.ktx2",
+   "gain": [
+    72.54,
+    343.01
+   ],
+   "typ": [
+    1.201,
+    0.358
+   ]
+  },
+  "gym": {
+   "day": "gym_day.ktx2",
+   "eve": "gym_eve.ktx2",
+   "gain": [
+    9.32,
+    181.27
+   ],
+   "typ": [
+    1.425,
+    0.442
+   ]
+  },
+  "ch1": {
+   "day": "ch1_day.ktx2",
+   "eve": "ch1_eve.ktx2",
+   "gain": [
+    190.96,
+    376.41
+   ],
+   "typ": [
+    0.87,
+    0.029
+   ]
+  },
+  "ch2": {
+   "day": "ch2_day.ktx2",
+   "eve": "ch2_eve.ktx2",
+   "gain": [
+    229.81,
+    376.41
+   ],
+   "typ": [
+    0.818,
+    0.074
+   ]
+  },
+  "couloirE": {
+   "day": "couloirE_day.ktx2",
+   "eve": "couloirE_eve.ktx2",
+   "gain": [
+    440.21,
+    172.49
+   ],
+   "typ": [
+    0.464,
+    0.45
+   ]
+  },
+  "ch3": {
+   "day": "ch3_day.ktx2",
+   "eve": "ch3_eve.ktx2",
+   "gain": [
+    176.97,
+    376.41
+   ],
+   "typ": [
+    0.892,
+    0.302
+   ]
+  },
+  "sdbc": {
+   "day": "sdbc_day.ktx2",
+   "eve": "sdbc_eve.ktx2",
+   "gain": [
+    364.76,
+    376.41
+   ],
+   "typ": [
+    0.701,
+    0.063
+   ]
+  },
+  "wcE": {
+   "day": "wcE_day.ktx2",
+   "eve": "wcE_eve.ktx2",
+   "gain": [
+    419.17,
+    177.54
+   ],
+   "typ": [
+    0.67,
+    0.445
+   ]
+  },
+  "mezz": {
+   "day": "mezz_day.ktx2",
+   "eve": "mezz_eve.ktx2",
+   "gain": [
+    113.48,
+    7.63
+   ],
+   "typ": [
+    1.035,
+    0.75
+   ]
+  },
+  "invite": {
+   "day": "invite_day.ktx2",
+   "eve": "invite_eve.ktx2",
+   "gain": [
+    111.55,
+    376.41
+   ],
+   "typ": [
+    1.041,
+    0.092
+   ]
+  },
+  "palier": {
+   "day": "palier_day.ktx2",
+   "eve": "palier_eve.ktx2",
+   "gain": [
+    371.51,
+    93.91
+   ],
+   "typ": [
+    0.697,
+    0.551
+   ]
+  },
+  "linge": {
+   "day": "linge_day.ktx2",
+   "eve": "linge_eve.ktx2",
+   "gain": [
+    262.08,
+    376.41
+   ],
+   "typ": [
+    0.783,
+    0.152
+   ]
+  },
+  "sdei": {
+   "day": "sdei_day.ktx2",
+   "eve": "sdei_eve.ktx2",
+   "gain": [
+    168.66,
+    376.41
+   ],
+   "typ": [
+    0.907,
+    0.066
+   ]
+  },
+  "escalier": {
+   "day": "escalier_day.ktx2",
+   "eve": "escalier_eve.ktx2",
+   "gain": [
+    78.52,
+    62.06
+   ],
+   "typ": [
+    1.17,
+    1.17
+   ]
+  },
+  "cave": {
+   "day": "cave_day.ktx2",
+   "eve": "cave_eve.ktx2",
+   "gain": [
+    2.23,
+    2.18
+   ],
+   "typ": [
+    1.425,
+    1.425
+   ]
+  },
+  "garde": {
+   "day": "garde_day.ktx2",
+   "eve": "garde_eve.ktx2",
+   "gain": [
+    2.12,
+    2.1
+   ],
+   "typ": [
+    1.425,
+    1.425
+   ]
+  },
+  "sas": {
+   "day": "sas_day.ktx2",
+   "eve": "sas_eve.ktx2",
+   "gain": [
+    193.24,
+    154.18
+   ],
+   "typ": [
+    0.867,
+    0.867
+   ]
+  },
+  "tir": {
+   "day": "tir_day.ktx2",
+   "eve": "tir_eve.ktx2",
+   "gain": [
+    17.56,
+    16.72
+   ],
+   "typ": [
+    1.425,
+    1.425
+   ]
+  }
+ }
+}
