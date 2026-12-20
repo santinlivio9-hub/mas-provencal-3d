@@ -344,7 +344,7 @@ async function init() {
   $('loading').classList.add('done');
   setTimeout(() => $('loading').remove(), 700);
   renderer.shadowMap.needsUpdate = true;
-  window.__mas = { GLASS, CONTACT, DBG, feeds, cullState: () => cullKey, scene, nav, setSpeed, moveVisit, tour, SEGS, grass: () => grass, KTX, stars, MODELS, setQuality, floorAt, collide, keys, setMode, teleport, setOrbitView, setHour, renderer, state, P, ROOM, camera, orbit, applyLevels, interactAt, INTER };
+  window.__mas = { ANIM, GLASS, CONTACT, DBG, feeds, cullState: () => cullKey, scene, nav, setSpeed, moveVisit, tour, SEGS, grass: () => grass, KTX, stars, MODELS, setQuality, floorAt, collide, keys, setMode, teleport, setOrbitView, setHour, renderer, state, P, ROOM, camera, orbit, applyLevels, interactAt, INTER };
   loop();
 }
 const tick = () => new Promise(r => setTimeout(r, 0));
@@ -875,7 +875,11 @@ const tour = createTour({
   getHour: () => cfg.hour,
   setHour: (h, regen) => { setHour(h, regen); $('hour').value = h; },
   regenEnv: () => regenEnvMap(),
-  caption: t => { const el = $('tourCap'); el.classList.remove('show'); void el.offsetWidth; el.textContent = t; el.classList.add('show'); },
+  caption: (t, i, n) => {
+    const el = $('tourCap'); el.classList.remove('show'); void el.offsetWidth;
+    el.textContent = t; if (i) { const c = document.createElement('span'); c.className = 'cnt'; c.textContent = `${i} / ${n}`; el.append(' ', c); }
+    el.classList.add('show');
+  },
   fade: a => { $('fade').style.opacity = a.toFixed(3); },
   progress: f => { $('tourProg').firstElementChild.style.width = (f * 100).toFixed(1) + '%'; },
   onShadow: () => requestShadow(),

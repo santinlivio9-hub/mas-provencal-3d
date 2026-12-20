@@ -82,7 +82,7 @@ o(0, 'y', 8, 3.5, 1.8, 2.45, 0, 'glassdoor', true);
 o(0, 'x', 7, 8.9, 1.6, 2.5, 0, 'open', true);
 o(0, 'y', 7, 9.5, 0.8, 2.1, 0, 'door');
 o(0, 'y', 11, 7.6, 1.0, 2.3, 0, 'open');
-o(0, 'x', 8.2, 13, 0.9, 2.1, 0, 'door');
+o(0, 'x', 8.2, 13, 0.9, 2.1, 0, 'door', 0, { swing: -1 });          // bureau : s'ouvre dans le bureau, pas dans le couloir
 o(0, 'x', 7, 17.5, 0.8, 2.1, 0, 'door');
 o(0, 'x', 7, 19.5, 0.8, 2.1, 0, 'door');
 o(0, 'y', 21, 9.5, 0.8, 2.1, 0, 'door');
@@ -97,7 +97,7 @@ o(1, 'y', 24, 3.2, 1.0, 1.2, 0.8, 'win'); o(1, 'y', 24, 9.3, 0.6, 0.9, 1.0, 'win
 o(1, 'y', 0, 3.2, 0.8, 0.8, 1.45, 'win'); o(1, 'y', 0, 9.6, 0.8, 0.8, 1.45, 'win');
 // Étage intérieur
 o(1, 'x', 6.5, 2, 0.8, 2.05, 0, 'door'); o(1, 'x', 6.5, 6, 0.8, 2.05, 0, 'door');
-o(1, 'x', 8, 2, 0.8, 2.05, 0, 'door'); o(1, 'x', 8, 5.4, 0.8, 2.05, 0, 'door'); o(1, 'x', 8, 7.4, 0.7, 2.05, 0, 'door');
+o(1, 'x', 8, 2, 0.8, 2.05, 0, 'door'); o(1, 'x', 8, 5.4, 0.8, 2.05, 0, 'door', 0, { swing: -1 }); o(1, 'x', 8, 7.4, 0.7, 2.05, 0, 'door', 0, { swing: -1 });
 o(1, 'y', 8, 7.5, 0.9, 2.1, 0, 'open'); o(1, 'y', 17, 8.0, 1.2, 2.2, 0, 'open', 0.25);
 o(1, 'x', 6.5, 18.6, 0.8, 2.05, 0, 'door'); o(1, 'x', 9, 18.7, 0.8, 2.05, 0, 'door'); o(1, 'x', 6.5, 22, 0.8, 2.05, 0, 'door');
 // Sous-sol
@@ -523,7 +523,8 @@ function buildOpenings(G) {
     } else if (op.k === 'door') {
       const seg = doorSeg();
       const lf = doorLeaf(op.w - 0.04, op.h - 0.02, MAT.oakDoor);
-      const st = hinge(g, lf, -op.w / 2 + 0.02, -1.45, true, seg, 'Porte');
+      // swing : -1 = le vantail s'ouvre de l'autre côté du mur (dans la pièce plutôt que dans le couloir)
+      const st = hinge(g, lf, -op.w / 2 + 0.02, -1.45 * (op.swing || 1), true, seg, 'Porte');
       // chambranles
       for (const s of [-0.075, 0.075]) {
         B(g, 0.07, op.h + 0.06, 0.02, MAT.oakFurn, -op.w / 2 - 0.02, (op.h + 0.06) / 2, s);

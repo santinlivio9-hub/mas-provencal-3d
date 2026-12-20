@@ -7,98 +7,111 @@ const sz = y => 3.1 * (11.4 - y) / 3.9;          // hauteur des marches de l'esc
 const cz = y => -2.8 * (y - 8.2) / 3.2;          // hauteur des marches de l'escalier de cave
 const E = 1.62;                                   // hauteur des yeux
 export const KEYS = [
-  // survol du jardin et de la piscine, puis approche par l'allée
-  { p: [-32, -46, 26], l: [12, -8, 0], cap: 'Le mas et son jardin' },
-  { p: [4, -42, 17], l: [19, -13, 0], v: 6 },
-  { p: [30, -36, 15], l: [16, -6, 2], v: 6 },
-  { p: [44, -6, 20], l: [10, 6, 3], v: 6 },
-  { p: [34, 34, 22], l: [2, 22, 0], v: 6 },
-  { p: [4, 58, 14], l: [-5, 32, 1], v: 6, cap: "L'allée d'oliviers" },
-  { p: [-5, 49, 5.5], l: [-5, 30, 1.6], v: 4 },
+  // ---- survol (raccourci) puis allée d'oliviers et garage
+  { p: [-30, -40, 24], l: [12, -6, 0], cap: 'Le mas et son jardin' },
+  { p: [12, -44, 16], l: [16, -8, 1], v: 6 },
+  { p: [42, -8, 18], l: [10, 6, 2], v: 6 },
+  { p: [22, 42, 16], l: [0, 22, 0], v: 6 },
+  { p: [-2, 52, 9], l: [-5, 30, 1.6], v: 5, cap: "L'allée d'oliviers" },
   { p: [-5, 44, 3.2], l: [-5, 30, 1.6], v: 2.5 },
   { p: [-5, 40, 1.7], l: [-5, 28, 1.6], v: 2 },
-  { p: [-5, 27, 1.7], l: [-4, 15, 1.6], v: 1.6 },
-  { p: [-3.5, 17.5, 1.7], l: [8, 13, 1.6], v: 1.5 },
-  { p: [4, 14.8, 1.7], l: [9, 12, 1.6], v: 1.4, cap: 'La cour et la porte d’entrée' },
-  { p: [8.6, 13.4, 1.65], l: [9, 10, 1.5], v: 1.2 },
-  { p: [9, 12.5, 1.65], l: [9, 9, 1.5], v: 1 },
-  // rez-de-chaussée
-  { p: [9, 11.2, 1.65], l: [8.9, 7, 1.4], v: 1, cap: 'Entrée' },
-  { p: [8.9, 8.4, 1.65], l: [9.5, 4, 1.4], v: 1 },
-  { p: [8.9, 6.6, E], l: [12, 4, 1.5], v: 1, cap: 'Salon cathédrale' },
-  { p: [10.4, 5.3, E], l: [13, 3.5, 2], v: 1 },
-  { p: [12.2, 4.6, E], l: [12.5, 3.6, 6.2], v: 0.9, hold: 2.5 },
-  { p: [11.0, 3.6, E], l: [6, 3.5, 1.2], v: 0.9 },
-  { p: [9.4, 3.5, E], l: [4, 3.5, 1.2], v: 1 },
-  { p: [6.8, 3.5, E], l: [1, 3.5, 1.1], v: 1, cap: 'Cuisine', hold: 1.5 },
-  { p: [6.4, 2.4, E], l: [3, 1.5, 1], v: 0.9 },
-  { p: [6.3, 0.8, E], l: [4, -1, 1.4], v: 0.9 },
-  { p: [4.4, 0.4, E], l: [4.2, -3, 1.5], v: 0.9 },
-  { p: [4.3, -1.2, E], l: [10, -3, 1.8], v: 1, cap: 'Terrasse sous la pergola' },
-  { p: [7.8, -1.8, E], l: [12, -3.3, 2.6], v: 1.1, hold: 1.2 },
+  { p: [-5, 28, 1.7], l: [-4, 16, 1.6], v: 1.6 },
+  { p: [-3.6, 17.5, 1.7], l: [-3, 12, 1.5], v: 1.5 },
+  { p: [-2.6, 13.6, 1.65], l: [-3.5, 8, 1.3], v: 1.2, cap: 'Garage' },          // porte nord (x = -2,6)
+  { p: [-2.6, 11.4, 1.65], l: [-5.2, 6.6, 0.8], v: 1, hold: 0.9 },              // les deux voitures
+  // ---- entrée, WC, couloir, bureau, suite parentale
+  { cut: true, p: [9, 11.4, 1.65], l: [9, 8, 1.5], cap: 'Entrée' },
+  { p: [8.9, 10.1, E], l: [6, 9.5, 1.4], v: 1 },
+  { p: [8.15, 9.65, E], l: [5, 9.5, 1.2], v: 0.9, cap: 'WC et vestiaire', hold: 0.6 },   // porte x = 7, y = 9,5
+  { p: [8.9, 8.0, E], l: [11, 7.6, 1.5], v: 1.1 },
+  { p: [10.4, 7.6, E], l: [13, 7.6, 1.5], v: 1 },                               // passage x = 11, y = 7,6
+  { p: [12.4, 7.6, E], l: [17.5, 7.8, 1.5], v: 1, cap: 'Couloir' },
+  { p: [13.0, 7.95, E], l: [13.5, 10, 1.4], v: 0.9 },                            // porte du bureau x = 13, y = 8,2
+  { p: [13.0, 9.1, E], l: [16, 10.6, 1.1], v: 0.9, cap: 'Bureau', hold: 0.8 },
+  { p: [13.0, 7.9, E], l: [16, 7.6, 1.5], v: 1 },
+  { p: [15.2, 7.6, E], l: [17.5, 7.6, 1.5], v: 1.1 },
+  { p: [17.45, 7.6, E], l: [17.5, 5, 1.4], v: 1 },                               // porte x = 17,5, y = 7
+  { p: [17.5, 6.1, E], l: [21.5, 3, 0.9], v: 0.9, cap: 'Suite parentale', hold: 0.9 },
+  { p: [19.4, 5.8, E], l: [19.5, 9, 1.4], v: 0.9 },
+  { p: [19.5, 7.9, E], l: [19.5, 11.6, 1.3], v: 0.8, cap: 'Dressing', hold: 0.6 },     // porte x = 19,5, y = 7
+  { p: [19.8, 9.5, E], l: [23, 9.5, 1.3], v: 0.8 },
+  { p: [22.0, 9.5, E], l: [23.6, 10.6, 1.1], v: 0.8, cap: "Salle d'eau", hold: 0.7 },  // porte x = 21, y = 9,5
+  // ---- salon, cuisine, cellier, terrasse, piscine, pool house, home gym
+  { cut: true, p: [9.0, 6.4, E], l: [12, 4, 1.5], cap: 'Salon cathédrale' },
+  { p: [10.6, 5.2, E], l: [13, 3.5, 2], v: 1 },
+  { p: [12.2, 4.6, E], l: [12.5, 3.6, 6.2], v: 0.9, hold: 2 },
+  { p: [10.6, 3.6, E], l: [6, 3.5, 1.2], v: 0.9 },
+  { p: [9.2, 3.5, E], l: [4, 3.5, 1.2], v: 1 },                                  // porte vitrée x = 8, y = 3,5
+  { p: [6.8, 3.5, E], l: [1, 3.5, 1.1], v: 1, cap: 'Cuisine', hold: 0.8 },
+  { p: [6.3, 5.6, E], l: [2, 6.5, 1.3], v: 0.9 },
+  { p: [3.2, 5.85, E], l: [2, 9, 1.3], v: 0.9 },
+  { p: [2.0, 6.3, E], l: [2, 10.5, 1.2], v: 0.8, cap: 'Cellier', hold: 0.6 },          // porte x = 2, y = 7
+  { p: [4.0, 5.8, E], l: [6.5, 3, 1.3], v: 1 },
+  { p: [6.4, 4.6, E], l: [6.3, 1, 1.3], v: 1 },
+  { p: [6.3, 1.4, E], l: [4, -1, 1.4], v: 1 },
+  { p: [4.4, 0.5, E], l: [4.2, -3, 1.5], v: 0.9 },                              // porte-fenêtre x = 4, y = 0
+  { p: [4.3, -1.3, E], l: [10, -3, 1.8], v: 1, cap: 'Terrasse sous la pergola', hold: 0.7 },
   { p: [8.3, -4.6, E], l: [12, -6, 1.6], v: 1.1 },
   { p: [11.5, -5.0, E], l: [14, -9, 1], v: 1.1 },
   { p: [11.6, -7.4, E], l: [20, -13, 0], v: 1.2 },
-  { p: [14.0, -8.9, 1.55], l: [22, -13.5, -0.2], v: 1.2, cap: 'Bord de piscine' },
-  { p: [18.0, -9.3, 1.55], l: [24, -14, 0], v: 1, hold: 1.5 },
-  { p: [20.2, -6.8, E], l: [21, 0, 1.6], v: 1.2 },
-  { p: [21, -2.2, 1.65], l: [21, 2, 1.5], v: 1.2 },
-  { p: [21, 0.8, 1.65], l: [23, 3.5, 0.8], v: 1, cap: 'Suite parentale' },
-  { p: [19.8, 3.2, E], l: [23.5, 3.5, 0.7], v: 0.9, hold: 1 },
-  { p: [19.5, 5.6, E], l: [19.5, 9, 1.4], v: 0.9 },
-  { p: [19.5, 7.9, E], l: [19.5, 11.6, 1.4], v: 0.8, cap: 'Dressing', hold: 1 },
-  { p: [19.7, 9.5, E], l: [23, 9.5, 1.3], v: 0.8 },
-  { p: [22.2, 9.5, E], l: [23.6, 10.6, 1.1], v: 0.8, cap: "Salle d'eau", hold: 1.2 },
-  { p: [19.7, 9.4, E], l: [19.5, 6, 1.5], v: 1 },
-  { p: [19.5, 7.8, E], l: [19.5, 5, 1.5], v: 1 },
-  { p: [19.3, 6.2, E], l: [17, 6.5, 1.5], v: 1 },
-  { p: [17.5, 6.3, E], l: [17.5, 9, 1.5], v: 1 },
-  { p: [17.5, 7.6, E], l: [12, 7.6, 1.5], v: 0.9 },
-  { p: [12.2, 7.6, E], l: [9, 7.8, 1.5], v: 1.1 },
-  { p: [10.4, 7.75, E], l: [9.3, 10, 1.5], v: 1 },
-  { p: [9.3, 8.6, E], l: [9.3, 12, 1.5], v: 1 },
-  { p: [9.3, 11.5, E], l: [10.4, 12, 1.5], v: 1 },
-  { p: [10.0, 11.95, E], l: [10.4, 9, 2.5], v: 0.8 },
-  // étage
-  { p: [10.4, 11.5, 1.65], l: [10.4, 7.5, 3.6], v: 0.7, cap: "Escalier vers l'étage" },
-  { p: [10.4, 9.5, sz(9.5) + E], l: [10.4, 6.5, 4.6], v: 0.7 },
-  { p: [10.4, 7.4, 3.1 + E], l: [13, 7.6, 4.5], v: 0.7 },
-  { p: [12.6, 7.3, 3.1 + E], l: [14, 6, 3.5], v: 0.9, cap: 'Mezzanine' },
-  { p: [14.2, 8.6, 3.1 + E], l: [12.5, 3.2, 1.2], v: 0.8, hold: 2 },
-  { p: [11.6, 7.3, 3.1 + E], l: [8, 7.5, 4.5], v: 1 },
-  { p: [9.0, 7.3, 3.1 + E], l: [6, 7.4, 4.5], v: 1 },
-  { p: [7.3, 7.4, 3.1 + E], l: [6, 5, 4.4], v: 0.9 },
-  { p: [6.0, 7.2, 3.1 + E], l: [6, 3, 4.2], v: 0.8 },
-  { p: [6.0, 5.2, 3.1 + E], l: [5, 1, 3.8], v: 0.8, cap: "Chambre d'enfant", hold: 1.5 },
-  { p: [6.0, 7.1, 3.1 + E], l: [8, 7.4, 4.6], v: 1 },
-  { p: [8.6, 7.45, 3.1 + E], l: [10.4, 7.3, 4.6], v: 1 },
-  { p: [10.4, 7.3, 3.1 + E], l: [10.4, 11, 2.4], v: 0.8 },
-  { p: [10.4, 9.5, sz(9.5) + E], l: [10.4, 12, 1.2], v: 0.7, cap: 'Redescente' },
-  { p: [10.4, 11.6, E], l: [9.3, 12, 1.5], v: 0.7 },
-  { p: [9.3, 11.4, E], l: [9.3, 8, 1.4], v: 0.9 },
-  { p: [9.3, 8.4, E], l: [10.4, 8, 1.2], v: 1 },
-  // sous-sol
-  { p: [10.4, 7.7, E], l: [10.4, 11, -1.5], v: 0.8, cap: 'Escalier de cave' },
+  { p: [14.0, -8.9, 1.55], l: [22, -13.5, -0.2], v: 1.2, cap: 'Piscine' },
+  { p: [18.0, -9.2, 1.55], l: [24, -14, 0], v: 1, hold: 0.8 },
+  // pool house : 4 m de large, il faut ~8 m de recul en portrait -> léger mouvement de grue au-dessus de la piscine
+  { p: [21.5, -10.8, 2.5], l: [29, -13, 1.3], v: 1.2 },
+  { p: [22.6, -12.6, 3.0], l: [30.2, -13.1, 1.1], v: 1, cap: 'Pool house', hold: 0.8 },     // arche ouest (x = 28, y = -14 à -12)
+  { p: [26.6, -8.8, E], l: [28, -3, 1.4], v: 1.3 },
+  { p: [27.6, -6.0, E], l: [28, -2, 1.4], v: 1.2 },
+  { p: [27.75, -3.5, E], l: [29.8, 0, 1.4], v: 1.2 },
+  { p: [29.0, -1.3, E], l: [29.8, 1, 1.4], v: 1 },
+  { p: [29.8, -0.3, E], l: [28, 3, 1.3], v: 0.9 },                               // baie coulissante x = 29,15 à 30,4
+  { p: [29.8, 0.6, E], l: [25.5, 3.6, 1.1], v: 0.8, cap: 'Home gym', hold: 0.8 },
+  // ---- potager et verger
+  { cut: true, p: [-3.2, -10.6, 1.75], l: [-6, -4.5, 0.6], cap: 'Potager et verger' },
+  { p: [-5.5, -10.8, 1.75], l: [-10, -6, 0.6], v: 1.1 },
+  { p: [-8.0, -10.6, 1.75], l: [-16, -16, 1.6], v: 1.1, hold: 0.7 },
+  // ---- étage : mezzanine, chambres d'enfants, salle de bain, chambre d'invité, lingerie
+  { cut: true, p: [12.4, 7.4, 3.1 + E], l: [12.5, 2.5, 1.2], cap: 'Mezzanine' },
+  { p: [10.6, 7.3, 3.1 + E], l: [7, 7.4, 4.5], v: 1 },
+  { p: [8.6, 7.45, 3.1 + E], l: [6, 7.3, 4.5], v: 1 },                          // passage x = 8, y = 7,5
+  { p: [6.6, 7.3, 3.1 + E], l: [6, 4, 4.2], v: 1 },
+  { p: [6.0, 7.15, 3.1 + E], l: [6, 2.5, 3.9], v: 0.8, cap: 'Chambre enfant 2', hold: 0.6 },   // porte x = 6, y = 6,5
+  { p: [5.4, 7.35, 3.1 + E], l: [5.0, 10.6, 4.0], v: 0.8, cap: 'Salle de bain', hold: 0.6 },   // porte x = 5,4, y = 8
+  { p: [2.1, 7.2, 3.1 + E], l: [2, 2.5, 3.9], v: 1, cap: 'Chambre enfant 1', hold: 0.6 },      // porte x = 2, y = 6,5
+  { p: [2.0, 7.35, 3.1 + E], l: [1.8, 11, 3.9], v: 0.5, cap: 'Chambre enfant 3', hold: 0.6 },  // porte x = 2, y = 8
+  { p: [5.0, 7.3, 3.1 + E], l: [9, 7.4, 4.5], v: 1.1 },
+  { p: [8.6, 7.45, 3.1 + E], l: [12, 7.4, 4.5], v: 1.2 },
+  { p: [12.0, 7.35, 3.1 + E], l: [16, 8, 4.5], v: 1.2 },
+  { p: [15.6, 7.6, 3.1 + E], l: [18, 8, 4.5], v: 1.2 },
+  { p: [17.6, 8.0, 3.1 + E], l: [18.6, 6, 4.4], v: 1 },                          // passage x = 17, y = 8
+  { p: [18.6, 7.2, 3.1 + E], l: [20, 3, 3.9], v: 0.9, cap: "Chambre d'invité" },        // porte x = 18,6, y = 6,5
+  { p: [18.9, 5.6, 3.1 + E], l: [22, 2.5, 3.8], v: 0.9, hold: 0.6 },
+  { p: [21.9, 5.4, 3.1 + E], l: [22, 9.5, 4.0], v: 0.9, cap: "Salle d'eau invité", hold: 0.6 }, // porte x = 22, y = 6,5
+  { p: [19.0, 5.7, 3.1 + E], l: [18.6, 8, 4.3], v: 1 },
+  { p: [18.65, 7.3, 3.1 + E], l: [18.7, 10, 4.2], v: 0.9 },
+  { p: [18.7, 8.3, 3.1 + E], l: [17.4, 11.2, 3.9], v: 0.8, cap: 'Lingerie', hold: 0.6 },     // porte x = 18,7, y = 9
+  // ---- sous-sol (pas de rendu des caméras de surveillance pendant la visite guidée)
+  { cut: true, p: [10.4, 7.7, E], l: [10.4, 11, -1.5], cap: 'Escalier de cave' },
   { p: [10.4, 9.8, cz(9.8) + E], l: [10.4, 12, -1.6], v: 0.6 },
   { p: [10.4, 11.5, -2.8 + E], l: [12, 11.4, -1.3], v: 0.6 },
-  { p: [11.9, 11.35, -2.8 + E], l: [14, 10.6, -1.5], v: 0.7, cap: 'Cave voûtée' },
-  { p: [12.0, 10.55, -2.8 + E], l: [14, 10.6, -1.6], v: 0.6, hold: 2.8, act: 'secret' },
-  { p: [13.3, 10.5, -2.8 + E], l: [16, 10, -1.4], v: 0.7 },
-  { p: [14.7, 10.5, -2.8 + E], l: [17, 9, -1.6], v: 0.7, cap: 'Bunker · salle de garde' },
-  { p: [16.2, 9.6, -2.8 + E], l: [18.5, 7, -1.5], v: 0.8, hold: 1 },
-  { p: [18.5, 8.0, -2.8 + E], l: [18.5, 5, -1.4], v: 0.8 },
+  { p: [11.9, 11.35, -2.8 + E], l: [14, 10.6, -1.5], v: 0.7, cap: 'Cave voûtée' },      // passage x = 11,2, y = 11,5
+  { p: [12.0, 10.55, -2.8 + E], l: [14, 10.6, -1.6], v: 0.6, hold: 2, act: 'secret' },   // casier pivotant
+  { p: [13.3, 10.6, -2.8 + E], l: [16, 10, -1.4], v: 0.7 },
+  { p: [14.7, 10.6, -2.8 + E], l: [17, 9, -1.6], v: 0.7, cap: 'Bunker · salle de garde' },
+  { p: [16.2, 9.6, -2.8 + E], l: [18.5, 7, -1.5], v: 0.8, hold: 0.7 },
+  { p: [18.5, 8.0, -2.8 + E], l: [18.5, 5, -1.4], v: 0.8 },                      // porte x = 18,5, y = 7
   { p: [18.5, 6.5, -2.8 + E], l: [22.5, 6.5, -1.3], v: 0.7 },
-  { p: [22.2, 6.5, -2.8 + E], l: [22.5, 4, -1.3], v: 0.8 },
-  { p: [22.5, 5.6, -2.8 + E], l: [10, 4, -1.4], v: 0.7 },
-  { p: [22.0, 4.4, -2.8 + E], l: [8, 4, -1.3], v: 0.6, cap: 'Pas de tir', hold: 3.5, act: 'target' },
-  // fin dehors, l'heure glisse de 17 h 30 à 20 h 30
+  { p: [22.2, 6.5, -2.8 + E], l: [22.5, 4, -1.3], v: 0.8 },                      // porte x = 22,5, y = 6
+  { p: [22.5, 5.5, -2.8 + E], l: [10, 4, -1.4], v: 0.7 },
+  { p: [22.0, 4.4, -2.8 + E], l: [8, 4, -1.3], v: 0.6, cap: 'Pas de tir', hold: 1, act: 'target' },
+  // ---- fin dehors : l'heure glisse de 17 h 30 à 20 h 30
   { cut: true, p: [-1, -24, 2.0], l: [12, 4, 3], cap: 'Coucher de soleil', sunset: true },
   { p: [8, -28, 4.5], l: [12, 3, 3], v: 0.9 },
-  { p: [22, -30, 8], l: [12, 2, 3], v: 0.9, hold: 2.5 },
+  { p: [22, -30, 8], l: [12, 2, 3], v: 0.9, hold: 1.5 },
 ];
 const SUN0 = 17.5, SUN1 = 20.5;
-// réglage global du rythme (visite d'environ 2 min 30) : vitesses ci-dessus ×2 au sol, ×2,5 en survol, pauses ×0,7
-const PACE = { ground: 2.0, air: 2.5, sunset: 1.35, hold: 0.7 };
+// réglage global du rythme : vitesses ci-dessus x2,8 au sol (x1,4 par rapport à la version précédente), x3,5 en survol ;
+// les pauses sont données en secondes (0,6 à 1 s, 2 s pour le salon cathédrale et le casier secret)
+const PACE = { ground: 2.8, air: 3.5, sunset: 2.0, hold: 1 };
 
 // conversion plan -> Three
 const V = (p) => new THREE.Vector3(p[0], p[2], -p[1]);
@@ -129,6 +142,8 @@ export function createTour(ctx) {
     });
   });
   const total = T;
+  // numérotation des arrêts légendés (« 7 / 31 »)
+  const CAPS = KEYS.filter(k => k.cap); CAPS.forEach((k, i) => { k.capN = i + 1; });
   const sunsetSeg = segs.find(g => g.k?.sunset);
   const sunT0 = sunsetSeg ? sunsetSeg.t0 : total;
 
@@ -212,7 +227,7 @@ export function createTour(ctx) {
       // segments commencés : légende dès qu'on se dirige vers le point qui la porte, fondu sur une coupe
       for (let j = st.seg + 1; j <= k; j++) {
         const g = segs[j]; if (!g.k) continue;
-        if (g.k.cap) { st.cap = g.k.cap; ctx.caption(st.cap); }
+        if (g.k.cap) { st.cap = g.k.cap; ctx.caption(st.cap, g.k.capN, CAPS.length); }
         if (g.k.cut && g.still) st.fade = 1;
       }
       st.seg = k;
@@ -237,5 +252,5 @@ export function createTour(ctx) {
     if (st.t >= total + 0.2 && !st.paused) { st.paused = true; ctx.onEnd(); }
   }
   function setPaused(p) { if (!st.on) return; st.paused = p; ctx.onPause(p); }
-  return { start, stop, update, setPaused, state: st, total, KEYS };
+  return { start, stop, update, setPaused, state: st, total, KEYS, segs, poseAt, nStops: KEYS.filter(k => k.cap).length };
 }
