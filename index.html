@@ -21,10 +21,17 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 button.on,button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
 #view{position:fixed;inset:0}
 #view canvas{display:block;width:100%;height:100%;touch-action:none}
+/* grain et vignettage « photo » (CSS : gratuit pour le GPU) */
+#film{position:fixed;inset:0;pointer-events:none;z-index:1;background:radial-gradient(ellipse 75% 70% at 50% 48%,rgba(0,0,0,0) 58%,rgba(24,18,12,.26) 100%)}
+#film::after{content:'';position:absolute;inset:-60px;background-image:var(--grain);opacity:.05;mix-blend-mode:overlay;animation:grain .6s steps(4) infinite}
+@keyframes grain{0%{transform:translate(0,0)}25%{transform:translate(-23px,17px)}50%{transform:translate(19px,-29px)}75%{transform:translate(-11px,-7px)}}
+@media (prefers-reduced-motion:reduce){#film::after{animation:none}}
+body.vit #film{opacity:.6}
 </style>
 </head>
 <body>
 <div id="view"></div>
+<div id="film" aria-hidden="true"></div>
 
 <style>
 #loading{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:linear-gradient(180deg,#e8d9c0,#d7c3a2 60%,#b9a27c);transition:opacity .6s}

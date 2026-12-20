@@ -30,10 +30,10 @@ export const ROOMS = [
   { id: 'sdbp', n: "Salle d'eau parentale", lv: 0, r: [21, 7, 24, 12], floor: 'dalle', wall: '#e8d9c2', top: 'c28', view: [21.5, 9.9, 100] },
   { id: 'gym', n: 'Home gym', lv: 0, r: [24, 0, 31, 6], floor: 'oak', wallMat: 'stone', top: 'gym', skip: ['W'], view: [30.3, 5.4, 235] },
   // Étage
-  { id: 'ch1', n: 'Chambre enfant 1', lv: 1, r: [0, 0, 4, 6.5], floor: 'oak', wall: '#eee6da', top: 'main', accent: '#9aaa88', fabric: '#f3eee5', view: [3.3, 6.0, 200] },
-  { id: 'ch2', n: 'Chambre enfant 2', lv: 1, r: [4, 0, 8, 6.5], floor: 'oak', wall: '#efe6d8', top: 'main', accent: '#c4785a', fabric: '#f3eee5', view: [6.1, 5.9, 215] },
+  { id: 'ch1', n: 'Chambre enfant 1', lv: 1, r: [0, 0, 4, 6.5], floor: 'oak', wall: '#eee6da', top: 'main', accent: '#a5ad98', fabric: '#f3eee5', view: [3.3, 6.0, 200] },
+  { id: 'ch2', n: 'Chambre enfant 2', lv: 1, r: [4, 0, 8, 6.5], floor: 'oak', wall: '#efe6d8', top: 'main', accent: '#bd8a72', fabric: '#f3eee5', view: [6.1, 5.9, 215] },
   { id: 'couloirE', n: 'Couloir étage', lv: 1, r: [0, 6.5, 8, 8], floor: 'oak', wall: '#ece0cb', top: 'main', view: [7.5, 7.3, 270] },
-  { id: 'ch3', n: 'Chambre enfant 3', lv: 1, r: [0, 8, 4, 12], floor: 'oak', wall: '#eee8de', top: 'main', accent: '#a39ac7', fabric: '#f3eee5', view: [2.1, 8.5, 330] },
+  { id: 'ch3', n: 'Chambre enfant 3', lv: 1, r: [0, 8, 4, 12], floor: 'oak', wall: '#eee8de', top: 'main', accent: '#aaa4be', fabric: '#f3eee5', view: [2.1, 8.5, 330] },
   { id: 'sdbc', n: 'Salle de bain', lv: 1, r: [4, 8, 6.8, 12], floor: 'zellige', wall: '#e8dccb', top: 'main', view: [5.4, 8.4, 0] },
   { id: 'wcE', n: 'WC étage', lv: 1, r: [6.8, 8, 8, 12], floor: 'zellige', wall: '#e8dccb', top: 'main', view: [7.4, 8.3, 0] },
   { id: 'mezz', n: 'Mezzanine', lv: 1, r: [8, 7, 17, 12], floor: 'oak', wall: '#efe6d6', top: 'main', holes: [[9.8, 7.5, 11, 11.4]], skip: ['S'], view: [16.2, 11.4, 225] },

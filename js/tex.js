@@ -125,6 +125,13 @@ function stone(S, meters, seed, base) {
   return [toTex(c, meters), toTex(b, meters, meters, false)];
 }
 
+// rugosité « vivante » pour les matériaux unis (traces, usure) : canal vert ~0,82..1, en linéaire
+function roughNoise(S, seed) {
+  const [c, x] = cv(S);
+  x.fillStyle = 'rgb(232,232,232)'; x.fillRect(0, 0, S, S);
+  grain(x, S, S, { amt: 0.16, scale: 4, oct: 4, seed, fine: 0.05 });
+  return toTex(c, 0.8, 0.8, false);
+}
 function plaster(S, meters, seed) {
   const [c, x] = cv(S);
   x.fillStyle = '#f7f4ef'; x.fillRect(0, 0, S, S);
@@ -417,7 +424,7 @@ export async function buildTextures(progress, renderer) {
   const steps = [
     () => { [T.stone, T.stoneBump] = stone(1024, 3.2, 3, [218, 198, 160]); },
     () => { [T.stoneIn, T.stoneInBump] = stone(512, 2.2, 13, [206, 190, 160]); },
-    () => { T.plaster = plaster(512, 2.5, 5); },
+    () => { T.plaster = plaster(512, 2.5, 5); T.roughNoise = roughNoise(256, 7); },
     () => { T.oak = planks(1024, 4, 7, [[176, 128, 84], [160, 114, 74], [186, 140, 96], [150, 104, 68]]); },
     () => { T.chevron = chevron(512, 8, [[180, 132, 88], [162, 116, 76], [190, 144, 98]]); },
     () => { T.beam = planks(512, 2, 9, [[200, 168, 130], [186, 152, 116]], 0.5, 1.9, 2.0); },
@@ -449,6 +456,13 @@ export async function buildTextures(progress, renderer) {
 }
 
 const std = (o) => new THREE.MeshStandardMaterial(o);
+// tissus : reflet de velours (sheen) rasant, plus clair que la couleur
+const WHITE = new THREE.Color(1, 1, 1);
+export function fab(o) {
+  const m = new THREE.MeshPhysicalMaterial(o);
+  m.sheen = 0.8; m.sheenRoughness = 0.65; m.sheenColor = m.color.clone().lerp(WHITE, 0.55).multiplyScalar(0.6);
+  return m;
+}
 function buildMaterials() {
   const M = MAT;
   M.stone = std({ ...pbr('stone', { map: T.stone, bumpMap: T.stoneBump, bumpScale: 2.5, roughness: 0.92 }, 1.2), color: 0xf6ecdc });
@@ -458,9 +472,12 @@ function buildMaterials() {
   M.beam = std({ ...pbr('veneer', { map: T.beam, roughness: 0.8 }), color: 0xc19c78, envMapIntensity: 0.5 });
   M.ceilWood = std({ ...pbr('ceil', { map: T.oak, roughness: 0.85 }), color: 0xe8d8c4, envMapIntensity: 0.4, side: THREE.DoubleSide });
   M.plasterCeil = std({ ...pbr('plaster', { map: T.plaster, roughness: 0.95 }, 0.6), color: 0xf6f1e8, envMapIntensity: 0.4, side: THREE.BackSide });
-  M.steel = std({ color: 0x1b1c1e, roughness: 0.45, metalness: 0.7 });
-  M.iron = std({ color: 0x222222, roughness: 0.6, metalness: 0.6 });
-  M.glass = new THREE.MeshPhysicalMaterial({ color: 0xdfeef0, roughness: 0.03, metalness: 0, transparent: true, opacity: 0.16, envMapIntensity: 1.6, side: THREE.DoubleSide, depthWrite: false });
+  // métaux PBR : métallicité 1, couleur = réflectance du métal (acier brossé, fer forgé)
+  M.steel = std({ color: 0x5e6064, roughness: 0.4, metalness: 1 });
+  M.iron = std({ color: 0x3c3a38, roughness: 0.55, metalness: 1 });
+  // verre : presque invisible de face, reflet du ciel en incidence rasante (Fresnel du modèle physique)
+  M.glass = new THREE.MeshPhysicalMaterial({ color: 0xe6f0f0, roughness: 0.02, metalness: 0, ior: 1.5, specularIntensity: 1, transparent: true, opacity: 0.1, envMapIntensity: 2.2, side: THREE.DoubleSide, depthWrite: false });
+  M.sheer = new THREE.MeshStandardMaterial({ map: T.fabric, color: 0xf6f2ea, roughness: 1, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 0.3, emissive: 0xfff6e8, emissiveIntensity: 0.12 });
   M.glassFrost = new THREE.MeshPhysicalMaterial({ color: 0xf2f4f4, roughness: 0.3, transparent: true, opacity: 0.55, side: THREE.DoubleSide });
   M.oakDoor = std({ ...pbr('planks', { map: T.lambris, roughness: 0.75 }), color: 0xd8b48e, envMapIntensity: 0.5 });
   M.oakFurn = std({ ...pbr('veneer', { map: T.oak, roughness: 0.7 }), color: 0xe6c8a6, envMapIntensity: 0.5 });
@@ -470,11 +487,11 @@ function buildMaterials() {
   M.chrome = std({ color: 0xdddddd, roughness: 0.1, metalness: 1 });
   M.ceramic = new THREE.MeshPhysicalMaterial({ color: 0xf6f3ee, roughness: 0.12, clearcoat: 0.6, envMapIntensity: 0.7 });
   M.calcaire = std({ map: T.dalle, color: 0xf2e9da, roughness: 0.55, envMapIntensity: 0.6 });
-  M.terracotta = std({ color: 0xb8684a, roughness: 0.9, map: T.concrete });
-  M.linenW = std({ ...pbr('linen', { map: T.fabric, roughness: 0.95 }), color: 0xf3eee5, envMapIntensity: 0.4 });
-  M.linenB = std({ ...pbr('linen', { map: T.fabric, roughness: 0.95 }), color: 0xd9ccb7, envMapIntensity: 0.4 });
-  M.knit = std({ map: T.jute, color: 0xf0e7d8, roughness: 1, envMapIntensity: 0.4 });
-  M.olive = std({ ...pbr('linen', { map: T.fabric, roughness: 0.95 }), color: 0x7f8a62 });
+  M.terracotta = std({ color: 0xb07a62, roughness: 0.9, map: T.concrete });
+  M.linenW = fab({ ...pbr('linen', { map: T.fabric, roughness: 0.95 }), color: 0xf3eee5, envMapIntensity: 0.4 });
+  M.linenB = fab({ ...pbr('linen', { map: T.fabric, roughness: 0.95 }), color: 0xd9ccb7, envMapIntensity: 0.4 });
+  M.knit = fab({ map: T.jute, color: 0xf0e7d8, roughness: 1, envMapIntensity: 0.4 });
+  M.olive = fab({ ...pbr('linen', { map: T.fabric, roughness: 0.95 }), color: 0x8a9078 });
   M.cognac = std({ ...pbr('leather', { map: T.leather, roughness: 0.55 }), color: 0xe0a070 });
   M.jute = std({ map: T.jute, roughness: 1, envMapIntensity: 0.3 });
   M.rattan = std({ map: T.rattan, roughness: 0.9 });
@@ -518,7 +535,7 @@ function buildMaterials() {
   M.waterBottle = new THREE.MeshPhysicalMaterial({ color: 0xbfe0f0, roughness: 0.1, transparent: true, opacity: 0.6 });
   M.cardboard = std({ color: 0xb99668, roughness: 0.95 });
   M.olive_drab = std({ color: 0x4b5036, roughness: 0.8 });
-  M.gunMetal = std({ color: 0x2a2b2d, roughness: 0.4, metalness: 0.8 });
+  M.gunMetal = std({ color: 0x3a3b3e, roughness: 0.4, metalness: 1 });
   M.gunWood = std({ map: T.oak, color: 0x7a4e30, roughness: 0.6 });
   M.bottle = new THREE.MeshPhysicalMaterial({ color: 0x0e1a0e, roughness: 0.3, metalness: 0, clearcoat: 0.6, envMapIntensity: 0.35 });
   M.bottleGold = new THREE.MeshStandardMaterial({ color: 0xd6aa48, roughness: 0.25, metalness: 1, emissive: 0x6b4a10, emissiveIntensity: 0.5 });
@@ -529,12 +546,12 @@ function buildMaterials() {
   M.cad = new THREE.MeshBasicMaterial({ map: T.cad });
   M.tv = new THREE.MeshBasicMaterial({ map: T.tv, color: 0x999999 });
   M.wisteria = std({ color: 0xb9a6dc, roughness: 0.85 });
-  M.lavender = std({ color: 0x8a74b8, roughness: 0.9 });
+  M.lavender = std({ color: 0x8f83ad, roughness: 0.9 });
   M.rosemary = std({ color: 0x6d7a5a, roughness: 0.9 });
   M.boxwood = std({ color: 0x46592e, roughness: 0.9 });
   M.fruit = std({ color: 0xe0782e, roughness: 0.6 });
   M.tomato = std({ color: 0xc63a24, roughness: 0.5 });
-  M.cloth = [0xd8cbb5, 0x6f7a58, 0x3b3a38, 0xe9e2d6, 0x8b5a3c, 0x5b6a80, 0xb89a74, 0x2f3540].map(c => std({ map: T.fabric, color: c, roughness: 0.95 }));
+  M.cloth = [0xd8cbb5, 0x7d8468, 0x3b3a38, 0xe9e2d6, 0x8f6a52, 0x667283, 0xb89a74, 0x2f3540].map(c => fab({ map: T.fabric, color: c, roughness: 0.95 }));
 }
 
 // ---------- matériaux personnalisables ----------
@@ -553,7 +570,7 @@ export const WALLS = [
 ];
 export const BEAMS = [['Chêne clair', '#e4c7a2'], ['Chêne naturel', '#c19c78'], ['Chêne foncé', '#7f5d42'], ['Blanchi', '#e9e3da']];
 export const FABRICS = [['Lin beige', '#d9ccb7'], ['Lin blanc', '#f3eee5'], ['Terracotta', '#c27b5a'], ['Olive', '#8a9468'], ['Lavande', '#a9a2c8'], ['Bleu gris', '#8f9fab']];
-export const ACCENTS = [['Sauge', '#9aaa88'], ['Terracotta', '#c4785a'], ['Lavande', '#a39ac7'], ['Bleu', '#7f97ae'], ['Moutarde', '#d2a84e'], ['Rose', '#d9a3a0']];
+export const ACCENTS = [['Sauge', '#a5ad98'], ['Terracotta', '#bd8a72'], ['Lavande', '#aaa4be'], ['Bleu', '#7f97ae'], ['Moutarde', '#d2a84e'], ['Rose', '#d9a3a0']];
 export const KITCHEN = [['Vert sauge', '#9fac8e'], ['Crème', '#ece4d4'], ['Bleu gris', '#8f9ea8'], ['Olive foncé', '#6c7356'], ['Chêne naturel', '#c9a37c']];
 export const SHUTTERS = [['Sauge pâle', '#a9b49c'], ['Bleu lavande', '#9aa3c0'], ['Gris tourterelle', '#b3aca2'], ['Vert olive', '#7a805e'], ['Bois naturel', '#a98058'], ['Blanc cassé', '#ece6da']];
 export const TILES = [['Rosé', '#ffffff'], ['Ocre', '#f2d2a0'], ['Vieillies', '#c7b8a8']];
@@ -572,10 +589,11 @@ export function makeRoomMats(def) {
     plaster,
     floor: std({ ...fp, color: new THREE.Color(fp.color), envMapIntensity: 0.55 }),
     wall: def.wallMat === 'stone' ? MAT.stoneIn.clone() : def.wallMat === 'lambris' ? MAT.lambris.clone() : def.wallMat === 'slats' ? MAT.slats.clone()
-      : std({ ...pbr('plaster', { map: T.plaster, roughness: 0.95 }, 0.6), color: new THREE.Color(def.wall || '#efe7da'), envMapIntensity: 0.45 }),
+      // enduit à la chaux : blanc cassé chaud, relief léger
+      : std({ ...pbr('plaster', { map: T.plaster, roughness: 0.95 }, 1.0), color: new THREE.Color(def.wall || '#efe7da').lerp(new THREE.Color('#f1ebe0'), 0.55), envMapIntensity: 0.45 }),
     beam: MAT.beam.clone(),
-    fabric: std({ ...pbr('linen', { map: T.fabric, roughness: 0.95 }), color: new THREE.Color(def.fabric || '#d9ccb7'), envMapIntensity: 0.4 }),
-    accent: std({ ...pbr('linen', { map: T.fabric, roughness: 0.95 }), color: new THREE.Color(def.accent || '#9aaa88'), envMapIntensity: 0.4 }),
+    fabric: fab({ ...pbr('linen', { map: T.fabric, roughness: 0.95 }), color: new THREE.Color(def.fabric || '#d9ccb7'), envMapIntensity: 0.4 }),
+    accent: fab({ ...pbr('linen', { map: T.fabric, roughness: 0.95 }), color: new THREE.Color(def.accent || '#a5ad98'), envMapIntensity: 0.4 }),
   };
 }
 export function setFloor(mat, key) {

@@ -16,6 +16,7 @@ TOKTX = os.environ.get('TOKTX', 'toktx')
 RANGE = 8.0          # éclairement Three.js max codé (au-delà : écrêté, taches de soleil « brûlées »)
 TARGET = {'day': 0.95, 'eve': 0.5}   # éclairement Three.js visé pour un mur typique (médiane de la pièce)
 ADAPT = 0.75         # part de l'écart entre pièces compensée (1 = toutes les pièces au même niveau, 0 = physique brut)
+WB = {'day': 0.9, 'eve': 0.35}
 GMAX = 3.0           # une pièce très sombre n'est pas relevée plus de 3x au-dessus du gain de référence
 os.makedirs(DST, exist_ok=True)
 meta = json.load(open(os.path.join(HERE, 'out', 'meta.json')))
@@ -41,6 +42,11 @@ for r in meta['rooms']:
         subprocess.run([OIDN, '--hdr', src, '-o', den], check=True, capture_output=True)
         a = np.maximum(read_pfm(den), 0)
         used = read_pfm(src).sum(axis=2) > 0
+        # balance des blancs (comme un appareil photo) : le rebond du parquet teinte tout en saumon ;
+        # on neutralise la dominante moyenne de la pièce, fortement le jour, peu le soir (lumière chaude des lampes)
+        if used.any():
+            mean = a[used].mean(axis=0) + 1e-6
+            a = a * (float(mean @ LUM) / mean) ** WB[s]
         lum = (a @ LUM)[used]
         data[rid, s] = (a, float(np.median(lum)) if lum.size else 1e-4)
     rooms[rid] = {}

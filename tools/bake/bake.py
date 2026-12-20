@@ -112,6 +112,16 @@ for ob in bpy.data.objects:
         by_room.setdefault(ob.name.split('|')[1], []).append(ob)
         ob.data.uv_layers.active_index = 0
 os.makedirs(os.path.join(OUT, 'raw'), exist_ok=True)
+def dilate(a, mask, n):
+    # marge faite ici, en une fois pour toute l'image : chaque texel vide prend la moyenne de ses voisins remplis
+    a = np.where(mask[..., None], a, 0).astype(np.float32); m = mask.astype(np.float32)
+    for _ in range(n):
+        acc = np.zeros_like(a); cnt = np.zeros_like(m)
+        for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+            acc += np.roll(np.roll(a * m[..., None], dy, 0), dx, 1); cnt += np.roll(np.roll(m, dy, 0), dx, 1)
+        grow = (m == 0) & (cnt > 0)
+        a[grow] = acc[grow] / cnt[grow][:, None]; m[grow] = 1
+    return a
 stats = {}
 for room in meta['rooms']:
     rid, S = room['id'], room['size']
@@ -119,6 +129,7 @@ for room in meta['rooms']:
     if not obs or (ONLY and rid not in ONLY): continue
     t1 = time.time()
     im = bpy.data.images.new(f'{rid}_{SET}', S, S, float_buffer=True, alpha=False)
+    im.pixels.foreach_set(np.full(S * S * 4, -1.0, dtype=np.float32))     # sentinelle : texel jamais écrit
     for ob in obs:
         mats = [sl.material for sl in ob.material_slots]
         for k, m in enumerate(mats):
@@ -129,8 +140,10 @@ for room in meta['rooms']:
     bpy.ops.object.select_all(action='DESELECT')
     for ob in obs: ob.select_set(True)
     bpy.context.view_layer.objects.active = obs[0]
-    bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, margin=12, margin_type='EXTEND', use_clear=True)
+    # sans marge : Blender cuit les objets un par un, et la marge de l'un écraserait les texels déjà cuits du voisin
+    bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, margin=0, use_clear=False)
     a = np.array(im.pixels[:], dtype=np.float32).reshape(S, S, 4)[..., :3]
+    a = dilate(a, a[..., 0] >= 0, 16)
     with open(os.path.join(OUT, 'raw', f'{rid}_{SET}.pfm'), 'wb') as fp:      # PFM : lignes du bas vers le haut, comme Blender
         fp.write(f'PF\n{S} {S}\n-1.0\n'.encode()); fp.write(np.ascontiguousarray(a, dtype='<f4').tobytes())
     stats[rid] = {'s': round(time.time() - t1, 1), 'mean': float(a.mean()), 'p99': float(np.percentile(a, 99))}

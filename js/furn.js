@@ -3,11 +3,11 @@ import * as THREE from 'three';
 import { MAT, T, pbr } from './tex.js';
 import { model, modelInst } from './models.js';
 import { B, Bf, C, R, S, lathe, ext, mesh, uvBox, archShape, put, compact, D2R, clothGeo } from './geo.js';
-import { ROOM, ROOMS, LVZ, INTER, ANIM, under } from './house.js';
+import { ROOM, ROOMS, LVZ, INTER, ANIM, under, OPENINGS } from './house.js';
 import { sofa, chairRush, pot } from './site.js';
 
 export const ITEMS = [];
-export const FX = { screens: [], flames: [], lamps: [], always: [] };
+export const FX = { screens: [], flames: [], lamps: [], always: [], spots: [] };
 const cnt = {};
 
 export function item(room, type, x, y, rot, build, opts = {}) {
@@ -717,7 +717,54 @@ export function buildFurniture(G) {
     const toggle = () => { st.open = !st.open; st.target = st.open ? 14.3 : 6.8; };
     car.traverse(m => { if (m.isMesh) { m.userData.interact = toggle; m.userData.label = 'Cible (15 m / 7 m)'; INTER.push(m); } });
   }
+  sheers(['salon', 'chambre', 'ch1', 'ch2', 'ch3', 'invite', 'gym']);
+  // spots encastrés (allumés le soir avec les lampes) : cuisine entre les poutres, couloir, rampant du salon
+  for (const x of [1.975, 3.875, 5.775]) for (const y of [2.0, 5.0]) spot('cuisine', x, y, 2.8);
+  for (const x of [12.2, 14.2, 16.2]) spot('couloir', x, 7.6, 2.8);
+  for (const x of [9.6, 12.5, 15.4]) spot('salon', x, 1.6, under(1.6));
   return { items: ITEMS };
+}
+
+// voilages : deux panneaux translucides de part et d'autre de chaque fenêtre et porte-fenêtre (tringle en fer)
+function sheers(ids) {
+  const folds = (w, h) => {
+    const n = Math.max(8, Math.round(w / 0.06)), g = new THREE.PlaneGeometry(w, h, n, 1), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) p.setZ(i, 0.03 * Math.sin(p.getX(i) / w * n * Math.PI));
+    g.computeVertexNormals(); return g;
+  };
+  for (const id of ids) {
+    const r = ROOM[id], [x0, y0, x1, y1] = r.r, base = LVZ[r.lv], ceil = r.top === 'c28' ? 2.8 : 3.0;
+    for (const op of OPENINGS) {
+      if (op.lv !== r.lv || !['win', 'pf', 'glass', 'glassdoor'].includes(op.k)) continue;
+      const sill = op.z - base;
+      if (sill > 1.6 || op.w < 0.6) continue;
+      let n = null;
+      if (op.ax === 'x' && op.a > x0 && op.a < x1) { if (Math.abs(op.c - y0) < 0.01) n = [0, 1]; else if (Math.abs(op.c - y1) < 0.01) n = [0, -1]; }
+      if (op.ax === 'y' && op.a > y0 && op.a < y1) { if (Math.abs(op.c - x0) < 0.01) n = [1, 0]; else if (Math.abs(op.c - x1) < 0.01) n = [-1, 0]; }
+      if (!n) continue;
+      const top = base + Math.min(sill + op.h + 0.22, ceil - 0.06), bot = base + (op.k === 'win' ? Math.max(0.02, sill - 0.15) : 0.015), h = top - bot - 0.04;
+      const wp = Math.max(0.3, op.w * 0.22) + 0.1;
+      for (const sd of [-1, 1]) {
+        const along = op.a + sd * (op.w / 2 - wp / 2 + 0.12);
+        const m = new THREE.Mesh(folds(wp, h), MAT.sheer);
+        const px = op.ax === 'x' ? along : op.c + n[0] * 0.2, py = op.ax === 'x' ? op.c + n[1] * 0.2 : along;
+        m.position.set(px, bot + h / 2, -py); if (op.ax === 'y') m.rotation.y = Math.PI / 2;
+        m.renderOrder = 3; m.userData.keep = true; r.fg.add(m);
+      }
+      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, op.w + 0.5, 8), MAT.iron);
+      rod.rotation.z = Math.PI / 2; if (op.ax === 'y') rod.rotation.y = Math.PI / 2;
+      rod.position.set(op.ax === 'x' ? op.a : op.c + n[0] * 0.2, top, -(op.ax === 'x' ? op.c + n[1] * 0.2 : op.a)); rod.userData.keep = true; r.fg.add(rod);
+    }
+  }
+}
+// spot encastré : collerette blanche + diffuseur (matériau des ampoules : s'allume le soir)
+const spotGeo = { trim: new THREE.CylinderGeometry(0.068, 0.068, 0.012, 24), lens: new THREE.CircleGeometry(0.045, 20).rotateX(Math.PI / 2) };
+function spot(id, x, y, z) {
+  const r = ROOM[id], base = LVZ[r.lv];
+  const t = new THREE.Mesh(spotGeo.trim, MAT.white); t.position.set(x, base + z - 0.012, -y);
+  const l = new THREE.Mesh(spotGeo.lens, MAT.bulb); l.position.set(x, base + z - 0.019, -y);
+  t.userData.keep = l.userData.keep = true; r.fg.add(t, l);
+  FX.spots.push([x, y, base + z - 0.05]);
 }
 
 function wineRacks(g, w, h) {

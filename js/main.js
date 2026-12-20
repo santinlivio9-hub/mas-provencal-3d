@@ -7,6 +7,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { MODELS } from './models.js';
 import { buildTextures, MAT, T, setFloor } from './tex.js';
 import { buildHouse, ROOMS, ROOM, SEGS, INTER, ANIM, STAIRS, stairZ, floorExists, roomAt, LVZ, inRect, OPENINGS, isExterior, under } from './house.js';
@@ -27,11 +28,19 @@ const KEY = 'mas-provencal-v1';
 const URLP = new URLSearchParams(location.search);
 const BAKE_EXPORT = URLP.get('bake') === 'export';
 if (URLP.get('cinema') === '1') document.body.classList.add('cinema');
+// grain photo : texture de bruit générée (96 px) passée au CSS
+{
+  const c = document.createElement('canvas'); c.width = c.height = 96;
+  const x = c.getContext('2d'), d = x.createImageData(96, 96);
+  for (let i = 0; i < d.data.length; i += 4) { const v = Math.random() * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; }
+  x.putImageData(d, 0, 0); document.documentElement.style.setProperty('--grain', `url(${c.toDataURL()})`);
+}
 
 // ---------- rendu ----------
-// tone mapping : ACES par défaut ; ?tm=agx pour AgX (r160) avec étalonnage (saturation x1,25, contraste puissance 1,35)
-const TM = URLP.get('tm') === 'agx' ? 'agx' : 'aces';   // ACES gardé par défaut après comparaison (AgX plus terne à l'intérieur)
-const [AGX_SAT, AGX_POW, AGX_EXPO] = (URLP.get('agx') || '1.25,1.35,1.4').split(',').map(Number);
+// tone mapping : AgX par défaut (passe 3 : rendu « photo », hautes lumières qui blanchissent sans virer au jaune),
+// étalonné (saturation, contraste en puissance, exposition) ; ?tm=aces pour l'ancien rendu
+const TM = URLP.get('tm') === 'aces' ? 'aces' : 'agx';
+const [AGX_SAT, AGX_POW, AGX_EXPO] = (URLP.get('agx') || '1.2,1.45,1.2').split(',').map(Number);
 THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('// v = agxLook(v, look);',
   `float agxL = dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ); color = agxL + ${AGX_SAT.toFixed(3)} * ( color - agxL ); color = pow( max( color, 0.0 ), vec3( ${AGX_POW.toFixed(3)} ) );`);
 // exposition AgX : x1,4 le jour, x1,05 la nuit (sinon la nuit paraît plate et trop claire)
@@ -158,6 +167,17 @@ function placeShadow() {
   requestShadow();
 }
 let envTimer = 0;
+// exposition : plus forte à l'intérieur, adaptation douce (~1,5 s) en entrant et en sortant, comme un œil ou un appareil photo ;
+// les fenêtres vues de l'intérieur blanchissent donc légèrement
+let expoBase = 0.85;
+const expo = { cur: 1, want: 1 };
+const INDOOR_EXPO = +(URLP.get('expo') || 1.12);
+function updateExposure(dt) {
+  const inside = (state.mode === 'visit' || state.tour || state.vit) && inRect([-10.4, -0.4, 31.4, 12.4], camera.position.x, -camera.position.z) && camera.position.y < 8;
+  expo.want = inside ? INDOOR_EXPO - 0.2 * nightF : 1;
+  expo.cur += (expo.want - expo.cur) * (1 - Math.exp(-dt / 1.5));
+  renderer.toneMappingExposure = expoBase * expo.cur;
+}
 function setHour(h, regenEnv = true) {
   cfg.hour = h;
   const { el, dir } = sunFromHour(h);
@@ -173,7 +193,8 @@ function setHour(h, regenEnv = true) {
   nightF = night;
   stars.material.opacity = night; moonLight.intensity = 0.32 * night;
   stars.visible = moon.visible = night > 0.02 && sky.visible;
-  renderer.toneMappingExposure = (0.82 + night * 0.35) * tmExpo(night);
+  expoBase = (0.82 + night * 0.35) * tmExpo(night);
+  renderer.toneMappingExposure = expoBase * expo.cur;
   updateGlass(dir, day);
   fogBase.setRGB(0.85 - night * 0.7, 0.88 - night * 0.7, 0.92 - night * 0.62); applyFog();
   // éclairages du soir
@@ -212,7 +233,7 @@ async function loadHdr() {
   } catch (e) { console.warn('HDRI', e); }
 }
 // ---------- qualité de rendu (occlusion ambiante + halo) ----------
-let composer = null, gtao = null, bloom = null, quality = isTouch ? 'standard' : 'haute';
+let composer = null, gtao = null, bloom = null, bokeh = null, quality = isTouch ? 'standard' : 'haute';
 function setupComposer() {
   const pr = renderer.getPixelRatio(), w = innerWidth, h = innerHeight;
   const rt = new THREE.WebGLRenderTarget(w * pr, h * pr, { type: THREE.HalfFloatType, samples: isTouch ? 0 : 4 });
@@ -225,6 +246,9 @@ function setupComposer() {
   composer.addPass(gtao);
   bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.32, 0.45, 0.92); bloom.enabled = false;
   composer.addPass(bloom);
+  // profondeur de champ légère : visite guidée en qualité haute seulement
+  bokeh = new BokehPass(scene, camera, { focus: 3.5, aperture: 0.00035, maxblur: 0.0045 }); bokeh.enabled = false;
+  composer.addPass(bokeh);
   composer.addPass(new OutputPass());
 }
 function setQuality(q, toast) {
@@ -347,6 +371,7 @@ async function init() {
   prog(0.9, 'Lumières et ombres…'); await tick();
   // lumières : lampes du soir, cheminée, sous-sol (toujours allumé)
   for (const l of FX.lamps) addLight(l, 0xffb46a, 7, 9);
+  for (const p of FX.spots) addLight(p, 0xffd2a0, p[2] > 4 ? 10 : 4, p[2] > 4 ? 9 : 5);   // spots encastrés
   addLight([SITE.lights.terrace[0], SITE.lights.terrace[1], SITE.lights.terrace[2]], 0xffc070, 10, 14);
   addLight(SITE.lights.pool, 0x6fe0ff, 22, 14);
   for (const a of FX.always) addLight(a.p, a.c, a.i, a.d, false);
@@ -458,14 +483,14 @@ function applyCfg() {
   tuneFloors();
 }
 // reflets des sols : parquet et pierre claire un peu plus lisses, reflet de l'environnement dosé par pièce
-const FLOOR_ROUGH = { oak: 0.78, chevron: 0.78, dalle: 0.8 };
+const FLOOR_ROUGH = { oak: 0.6, chevron: 0.6, dalle: 0.72 };   // parquet légèrement réfléchissant (reflet flou des fenêtres)
 const BRIGHT = new Set(['salon', 'cuisine', 'chambre', 'gym', 'mezz', 'invite', 'ch1', 'ch2']);
 function tuneFloors() {
   for (const r of ROOMS) {
     const m = r.mats?.floor; if (!m) continue;
     const key = cfg.rooms[r.id]?.floor || r.floor;
     m.roughness = FLOOR_ROUGH[key] || 1;
-    m.envMapIntensity = r.lv === -1 ? 0.3 : BRIGHT.has(r.id) ? 0.75 : 0.55;
+    m.envMapIntensity = r.lv === -1 ? 0.3 : BRIGHT.has(r.id) ? 0.9 : 0.7;
   }
 }
 // vitrages de façade : légère surexposition chaude du côté du soleil (matériau émissif faible qui suit l'heure)
@@ -861,7 +886,20 @@ function renderFeeds(dt) {
 }
 
 // ---------- préchauffage : shaders, textures, sous-sol ----------
+// rugosité texturée pour tous les matériaux unis (aucune surface parfaitement lisse, traces et usure légères)
+function roughAll(root) {
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      if (!m || !(m.isMeshStandardMaterial) || m.roughnessMap || m.transparent || !T.roughNoise) continue;
+      if (m.emissiveIntensity > 0.5 && m.emissive?.getHex()) continue;
+      if (!o.geometry?.attributes.uv) continue;
+      m.roughnessMap = T.roughNoise; m.needsUpdate = true;
+    }
+  });
+}
 async function warmUp() {
+  roughAll(scene);
   hookTree(scene);
   const keys = Object.keys(G), vis = keys.map(k => G[k].visible);
   for (const k of keys) G[k].visible = true; sky.visible = stars.visible = moon.visible = true;
@@ -1096,6 +1134,8 @@ function loop() {
   const dt = Math.min(0.05, clock.getDelta()), t = clock.elapsedTime;
   frame++;
   const vMoved = state.vit ? vit.frame(dt) : false;
+  updateExposure(dt);
+  if (bokeh) { bokeh.enabled = !!state.tour; if (state.tour) bokeh.uniforms.focus.value = indoorLM || cullKey === 'ss' ? 3.2 : 14; }
   if (state.vit) { }
   else if (state.tour) tourFrame(dt * DBG.tourScale);
   else if (state.mode === 'visit') { moveVisit(dt); if (frame % 4 === 0) drawMini(); }

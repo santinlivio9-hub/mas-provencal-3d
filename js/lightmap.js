@@ -107,17 +107,15 @@ function setUV1(mesh, f) {
   g.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2));
 }
 
+// remplacement par expressions régulières (indépendant des tabulations du morceau d'origine)
 const CHUNK = THREE.ShaderChunk.lights_fragment_maps
-  .replace(`vec4 lightMapTexel = texture2D( lightMap, vLightMapUv );
-		vec3 lightMapIrradiance = lightMapTexel.rgb * lightMapIntensity;
-
-		irradiance += lightMapIrradiance;`,
-  `if ( uLmOn > 0.5 ) {
+  .replace(/vec4 lightMapTexel = texture2D\( lightMap, vLightMapUv \);[\s\S]*?irradiance \+= lightMapIrradiance;/,
+    `if ( uLmOn > 0.5 ) {
 			vec3 lmD = texture2D( lightMap, vLightMapUv ).rgb, lmE = texture2D( uLmEve, vLightMapUv ).rgb;
 			irradiance = ( lmD * lmD * uLmW.x + lmE * lmE * uLmW.y ) * lightMapIntensity;
 		}`)
-  .replace('iblIrradiance += getIBLIrradiance( geometryNormal );', 'iblIrradiance += getIBLIrradiance( geometryNormal ) * ( 1.0 - uLmOn );');
-if (!CHUNK.includes('uLmOn > 0.5')) console.warn('lightmap : morceau de shader inattendu');
+  .replace(/iblIrradiance \+= getIBLIrradiance\( geometryNormal \);/, 'iblIrradiance += getIBLIrradiance( geometryNormal ) * ( 1.0 - uLmOn );');
+if (!CHUNK.includes('uLmOn > 0.5') || !CHUNK.includes('1.0 - uLmOn')) console.warn('lightmap : morceau de shader inattendu');
 
 function patch(m) {
   m.lightMap = WHITE; m.lightMapIntensity = 1;

@@ -42,6 +42,7 @@ export async function exportBake({ groups, targets, skipMats, skipRoots = new Se
   const n = new THREE.Matrix3(), v = new THREE.Vector3();
   let i = 0;
   // surfaces précalculées
+  const hidden = [];          // faces de mur sans surface en UV (chants, jonctions, tableaux) : obstacles seulement
   for (const t of targets) {
     const m = t.mesh, g = m.geometry; m.updateWorldMatrix(true, false);
     const pos = g.attributes.position, uv1 = g.attributes.uv1;
@@ -51,6 +52,18 @@ export async function exportBake({ groups, targets, skipMats, skipRoots = new Se
     ng.setAttribute('position', new THREE.BufferAttribute(P, 3));
     ng.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv1.array), 2));
     if (g.index) ng.setIndex(g.index.clone());
+    if (t.kind === 'wall') {
+      // ces faces se replient sur une ligne de la carte et y écraseraient la lumière de la face visible
+      const I = g.index ? Array.from(g.index.array) : Array.from({ length: pos.count }, (_, k) => k), keep = [], drop = [];
+      const U = uv1.array;
+      for (let k = 0; k < I.length; k += 3) {
+        const [a, b, c] = [I[k], I[k + 1], I[k + 2]];
+        const area = Math.abs((U[b * 2] - U[a * 2]) * (U[c * 2 + 1] - U[a * 2 + 1]) - (U[c * 2] - U[a * 2]) * (U[b * 2 + 1] - U[a * 2 + 1]));
+        (area > 1e-9 ? keep : drop).push(a, b, c);
+      }
+      ng.setIndex(keep);
+      if (drop.length) { const hg = new THREE.BufferGeometry(); hg.setAttribute('position', ng.attributes.position); hg.setIndex(drop); hidden.push([hg, m.material]); }
+    }
     // plafonds : géométrie tournée vers le haut (vue en double face dans le site) -> on retourne les triangles
     if (t.kind === 'ceil') {
       if (!ng.index) ng.setIndex(Array.from({ length: pos.count }, (_, k) => k));
@@ -75,6 +88,7 @@ export async function exportBake({ groups, targets, skipMats, skipRoots = new Se
   };
   const mw = new THREE.Matrix4(), im = new THREE.Matrix4();
   let tri = 0;
+  for (const [hg, mat] of hidden) push(hg, new THREE.Matrix4(), Array.isArray(mat) ? mat[0] : mat);
   for (const G of groups) {
     G.updateMatrixWorld(true);
     G.traverse(o => {
