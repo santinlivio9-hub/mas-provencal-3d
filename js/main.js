@@ -161,6 +161,24 @@ const P = { x: 9, y: 9, feet: 0, yaw: 180 * D2R, pitch: -0.05, vz: 0 };
 const keys = {};
 const joy = { x: 0, y: 0, on: false };
 let orbit;
+// déplacements : vitesse réglable, inertie, balancement, toucher pour aller
+const SPEEDS = [0.5, 1, 2];
+const nav = { speed: 1, bob: !matchMedia('(prefers-reduced-motion:reduce)').matches, vx: 0, vy: 0, look: { yaw: 0, pitch: 0 }, bobPh: 0, bobAmp: 0, goal: null };
+try { const v = +localStorage.getItem(KEY + '-speed'); if (SPEEDS.includes(v)) nav.speed = v; const b = localStorage.getItem(KEY + '-bob'); if (b !== null) nav.bob = b === '1'; } catch (e) { }
+const goalRing = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.24, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }));
+goalRing.rotation.x = -Math.PI / 2; goalRing.renderOrder = 5; goalRing.visible = false; scene.add(goalRing);
+function setSpeed(v, toast) {
+  nav.speed = v;
+  try { localStorage.setItem(KEY + '-speed', v); } catch (e) { }
+  const b = $('spdBtn'); if (b) { b.textContent = '×' + String(v).replace('.', ','); b.setAttribute('aria-label', `Vitesse de marche ×${String(v).replace('.', ',')}`); }
+  if (toast) showToast(`Vitesse ×${String(v).replace('.', ',')}`);
+}
+function setBob(on) {
+  nav.bob = on;
+  try { localStorage.setItem(KEY + '-bob', on ? '1' : '0'); } catch (e) { }
+  const b = $('bobBtn'); if (b) { b.setAttribute('aria-pressed', on); b.textContent = on ? 'Balancement de marche : activé' : 'Balancement de marche : désactivé'; }
+}
+function cancelGoal() { nav.goal = null; goalRing.visible = false; }
 
 async function init() {
   loadCfg();
@@ -207,7 +225,7 @@ async function init() {
   $('loading').classList.add('done');
   setTimeout(() => $('loading').remove(), 700);
   renderer.shadowMap.needsUpdate = true;
-  window.__mas = { MODELS, setQuality, floorAt, collide, keys, setMode, teleport, setOrbitView, setHour, renderer, state, P, ROOM, camera, orbit, applyLevels, interactAt, INTER };
+  window.__mas = { nav, setSpeed, moveVisit, MODELS, setQuality, floorAt, collide, keys, setMode, teleport, setOrbitView, setHour, renderer, state, P, ROOM, camera, orbit, applyLevels, interactAt, INTER };
   loop();
 }
 const tick = () => new Promise(r => setTimeout(r, 0));
@@ -269,8 +287,10 @@ function followShadow(cx, cz, size) {
   if (Math.hypot(cx - shadowBox.cx, cz - shadowBox.cy) < size * 0.15 && size === shadowBox.size) return;
   shadowBox = { cx, cy: cz, size }; placeShadow();
 }
+function resetNav() { nav.vx = nav.vy = 0; nav.look.yaw = nav.look.pitch = 0; nav.bobAmp = 0; cancelGoal(); }
 function setMode(m) {
   state.mode = m;
+  resetNav();
   document.body.classList.toggle('visit', m === 'visit');
   orbit.enabled = m === 'orbit';
   if (m === 'visit') {
@@ -289,6 +309,7 @@ function setMode(m) {
 function teleport(r) {
   const v = r.view;
   P.x = v[0]; P.y = v[1]; P.feet = LVZ[r.lv]; P.yaw = v[2] * D2R; P.pitch = -0.08;
+  resetNav();
   if (state.mode !== 'visit') setMode('visit');
   followShadow(P.x, -P.y, 16);
   closeSheets();
@@ -317,19 +338,58 @@ function collide(x, y, feet) {
 let lastRoom = null, toastT = 0;
 function moveVisit(dt) {
   const f = (keys.f ? 1 : 0) - (keys.b ? 1 : 0) + joy.y, s = (keys.r ? 1 : 0) - (keys.l ? 1 : 0) + joy.x;
-  const sp = (keys.run ? 3.4 : 1.8) * Math.min(1, Math.hypot(f, s) || 0) / (Math.hypot(f, s) || 1);
+  const manual = Math.hypot(f, s) > 0.02;
   if (keys.tl) P.yaw -= dt * 1.6; if (keys.tr) P.yaw += dt * 1.6;
-  if (f || s) {
+  if (nav.goal && (manual || keys.tl || keys.tr)) cancelGoal();
+  // rotation au doigt amortie : on rattrape l'écart accumulé en ~0,1 s
+  const kl = 1 - Math.exp(-dt / 0.045);
+  const ly = nav.look.yaw * kl, lp = nav.look.pitch * kl;
+  P.yaw += ly; nav.look.yaw -= ly;
+  P.pitch = Math.max(-1.3, Math.min(1.3, P.pitch + lp)); nav.look.pitch -= lp;
+  // vitesse voulue (plan), puis lissage (~0,25 s pour atteindre la consigne)
+  let tx = 0, ty = 0;
+  const base = (keys.run ? 3.4 : 1.8) * nav.speed;
+  if (manual) {
+    const m = Math.min(1, Math.hypot(f, s)) / Math.hypot(f, s);
     const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw);
-    let nx = P.x + (f * sy + s * cy) * sp * dt, ny = P.y + (f * cy - s * sy) * sp * dt;
+    tx = (f * sy + s * cy) * m * base; ty = (f * cy - s * sy) * m * base;
+  } else if (nav.goal) {
+    const g = nav.goal, dx = g.x - P.x, dy = g.y - P.y, d = Math.hypot(dx, dy);
+    g.t += dt;
+    if (d < 0.12 || g.t > g.tmax) cancelGoal();
+    else {
+      const v = 1.8 * nav.speed * Math.min(1, d / 0.7 + 0.15);
+      tx = dx / d * v; ty = dy / d * v;
+      // le regard suit la direction de marche
+      const want = Math.atan2(dx, dy);
+      let dyaw = want - P.yaw; dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+      if (d > 0.4) P.yaw += dyaw * (1 - Math.exp(-dt / 0.35));
+      // bloqué contre un obstacle : on abandonne
+      if (Math.hypot(nav.vx, nav.vy) < 0.05 && g.t > 0.6) cancelGoal();
+    }
+  }
+  const ki = 1 - Math.exp(-dt / 0.085);
+  nav.vx += (tx - nav.vx) * ki; nav.vy += (ty - nav.vy) * ki;
+  if (Math.abs(nav.vx) < 1e-3 && Math.abs(nav.vy) < 1e-3 && !manual && !nav.goal) nav.vx = nav.vy = 0;
+  if (nav.vx || nav.vy) {
+    const ox = P.x, oy = P.y;
+    let nx = P.x + nav.vx * dt, ny = P.y + nav.vy * dt;
     [nx, ny] = collide(nx, ny, P.feet);
     const fz = floorAt(nx, ny, P.feet);
     if (fz !== null && nx > -29.5 && nx < 44.5 && ny > -31.5 && ny < 41.5) { P.x = nx; P.y = ny; }
+    // la vitesse retenue est celle réellement obtenue (glisse le long des murs, arrêt contre un obstacle)
+    if (dt > 1e-4) { nav.vx = (P.x - ox) / dt; nav.vy = (P.y - oy) / dt; }
   }
+  // balancement de marche (≈1,5 cm, un cycle par pas de 0,75 m, nul à l'arrêt)
+  const spd = Math.hypot(nav.vx, nav.vy);
+  nav.bobPh += spd * dt * Math.PI * 2 / 0.75;
+  const ampT = nav.bob ? 0.015 * Math.min(1, spd / 1.2) : 0;
+  nav.bobAmp += (ampT - nav.bobAmp) * (1 - Math.exp(-dt / 0.15));
   const fz = floorAt(P.x, P.y, P.feet);
   if (fz !== null) { if (fz > P.feet) P.feet = Math.min(fz, P.feet + dt * 6 + 0.02); else P.feet = Math.max(fz, P.feet - dt * 7); }
-  camera.position.set(P.x, P.feet + 1.62, -P.y);
+  camera.position.set(P.x, P.feet + 1.62 + Math.sin(nav.bobPh) * nav.bobAmp, -P.y);
   camera.rotation.set(P.pitch, -P.yaw, 0);
+  if (goalRing.visible) { const k = 1 + 0.12 * Math.sin(performance.now() / 180); goalRing.scale.set(k, k, k); }
   // pièce courante
   const r = roomAt(P.x, P.y, P.feet + 0.5);
   fill.intensity = r ? (r.lv === -1 ? 0.9 : 0.45) * (0.6 + 0.4 * (1 - sun.intensity / 3.4)) : 0;
@@ -355,7 +415,8 @@ function showToast(t) { const el = $('toast'); el.textContent = t; el.classList.
 
 // ---------- entrées ----------
 const KM = { KeyW: 'f', KeyZ: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', KeyQ: 'l', KeyD: 'r', ArrowLeft: 'tl', ArrowRight: 'tr', ShiftLeft: 'run', ShiftRight: 'run' };
-addEventListener('keydown', e => { if (e.target.closest('input,select,textarea')) return; const k = KM[e.code]; if (k) { keys[k] = true; if (state.mode === 'visit') e.preventDefault(); } if (e.code === 'KeyE' && state.mode === 'visit') interactAt(innerWidth / 2, innerHeight / 2); });
+const SPK = { Digit1: 0.5, Digit2: 1, Digit3: 2, Numpad1: 0.5, Numpad2: 1, Numpad3: 2 };
+addEventListener('keydown', e => { if (e.target.closest('input,select,textarea')) return; if (SPK[e.code] && !e.repeat) setSpeed(SPK[e.code], true); const k = KM[e.code]; if (k) { keys[k] = true; if (state.mode === 'visit') e.preventDefault(); } if (e.code === 'KeyE' && state.mode === 'visit') interactAt(innerWidth / 2, innerHeight / 2); });
 addEventListener('keyup', e => { const k = KM[e.code]; if (k) keys[k] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 const cv = renderer.domElement;
@@ -365,7 +426,8 @@ cv.addEventListener('pointermove', e => {
   if (!drag || drag.id !== e.pointerId) return;
   if (state.mode === 'visit') {
     const k = e.pointerType === 'mouse' ? 0.0034 : 0.0055;
-    P.yaw += (e.clientX - drag.x) * k; P.pitch = Math.max(-1.3, Math.min(1.3, P.pitch - (e.clientY - drag.y) * k));
+    nav.look.yaw += (e.clientX - drag.x) * k;
+    nav.look.pitch = Math.max(-1.3 - P.pitch, Math.min(1.3 - P.pitch, nav.look.pitch - (e.clientY - drag.y) * k));
   }
   drag.x = e.clientX; drag.y = e.clientY;
 });
@@ -398,7 +460,7 @@ function visibleChain(o) { while (o) { if (!o.visible) return false; o = o.paren
 function interactAt(x, y) {
   ndc.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, camera);
-  ray.far = state.mode === 'visit' ? 7 : 300;
+  ray.far = state.mode === 'visit' ? 15 : 300;
   const hits = ray.intersectObjects([G.ss, G.rdc, G.et, G.ext, G.roof], true).filter(h => visibleChain(h.object) && !(h.object.material?.transparent && h.object.material.opacity < 0.3 && !h.object.userData.interact));
   const h = hits[0]; if (!h) return;
   if (state.edit) {
@@ -406,12 +468,26 @@ function interactAt(x, y) {
     if (o) select(o.userData.item); else select(null);
     return;
   }
-  if (h.object.userData.interact) { h.object.userData.interact(); renderer.shadowMap.needsUpdate = true; showToast(h.object.userData.label || ''); }
+  if (h.object.userData.interact) { if (state.mode === 'visit' && h.distance > 7) return; h.object.userData.interact(); renderer.shadowMap.needsUpdate = true; showToast(h.object.userData.label || ''); }
+  else if (state.mode === 'visit') walkTo(h);
   else if (state.mode === 'orbit') {
     // double usage : un clic sur une pièce en vue maquette propose d'y entrer
     const p = h.point, r = roomAt(p.x, -p.z, p.y + 0.3);
     if (r && state.level !== 'all') teleport(r);
   }
+}
+
+const nrm = new THREE.Vector3();
+function walkTo(h) {
+  if (!h.face) return;
+  nrm.copy(h.face.normal).transformDirection(h.object.matrixWorld);
+  if (nrm.y < 0.75) return;                                  // pas un sol
+  const x = h.point.x, y = -h.point.z;
+  if (Math.abs(h.point.y - P.feet) > 0.3) return;            // autre niveau (table, marche…)
+  if (Math.hypot(x - P.x, y - P.y) > 15 || Math.hypot(x - P.x, y - P.y) < 0.3) return;
+  const fz = floorAt(x, y, P.feet); if (fz === null || Math.abs(fz - P.feet) > 0.3) return;
+  nav.goal = { x, y, t: 0, tmax: Math.hypot(x - P.x, y - P.y) / (1.8 * nav.speed) * 2.5 + 2 };
+  goalRing.position.set(x, h.point.y + 0.015, -y); goalRing.visible = true;
 }
 
 // ---------- caméras de surveillance (rendu vers texture) ----------
@@ -537,6 +613,11 @@ function buildUI() {
     if (b.dataset.room) teleport(ROOM[b.dataset.room]);
     else { const o = { terrasse: [11, -6.8, 0], piscine: [20, -19.5, 0], portail: [-5, 40.5, 180], potager: [-6, -9.5, 300] }[b.dataset.out]; P.x = o[0]; P.y = o[1]; P.feet = 0; P.yaw = o[2] * D2R; P.pitch = -0.05; setMode('visit'); }
   };
+  // vitesse et balancement
+  $('spdBtn').onclick = () => setSpeed(SPEEDS[(SPEEDS.indexOf(nav.speed) + 1) % SPEEDS.length], true);
+  setSpeed(nav.speed);
+  $('bobBtn').onclick = () => setBob(!nav.bob);
+  setBob(nav.bob);
   // heure
   document.querySelectorAll('[data-q]').forEach(b => b.onclick = () => setQuality(b.dataset.q, true));
   const hr = $('hour'); hr.value = cfg.hour;

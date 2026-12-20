@@ -86,7 +86,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--ink)}
 <section class="sheet" id="shRooms" hidden>
   <h2>Aller dans une pièce <button class="close">Fermer</button></h2>
   <div id="roomList"></div>
-  <p class="hint">En visite : joystick ou ZQSD pour avancer, glisser pour regarder, toucher une porte, une baie, la bouteille dorée de la cave ou une cible pour l'actionner.</p>
+  <p class="hint">En visite : joystick ou ZQSD pour avancer, glisser pour regarder, toucher le sol pour y aller, toucher une porte, une baie, la bouteille dorée de la cave ou une cible pour l'actionner. Bouton rond ou touches 1, 2, 3 : vitesse ×0,5, ×1, ×2.</p>
 </section>
 
 <section class="sheet" id="shTime" hidden>
@@ -96,6 +96,8 @@ input[type=range]{width:100%;height:44px;accent-color:var(--ink)}
   <p class="hint">Le soir, lampes, guirlandes de la pergola et spots de la piscine s'allument.</p>
   <h3>Qualité d'affichage</h3>
   <div class="hours"><button data-q="haute">Haute (ombres de contact)</button><button data-q="standard">Standard (plus fluide)</button></div>
+  <h3>Visite</h3>
+  <div class="hours"><button id="bobBtn" aria-pressed="true">Balancement de marche : activé</button></div>
 </section>
 
 <section class="sheet" id="shCustom" hidden>
@@ -130,6 +132,8 @@ input[type=range]{width:100%;height:44px;accent-color:var(--ink)}
 #joy{position:fixed;z-index:12;left:max(18px,env(safe-area-inset-left));bottom:calc(max(12px,env(safe-area-inset-bottom)) + 72px);width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.28);border:2px solid rgba(255,255,255,.75);display:none;touch-action:none;backdrop-filter:blur(4px)}
 #knob{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.92);box-shadow:0 2px 8px rgba(0,0,0,.25)}
 body.visit #joy{display:block}
+#spdBtn{position:fixed;z-index:12;left:calc(max(18px,env(safe-area-inset-left)) + 132px);bottom:calc(max(12px,env(safe-area-inset-bottom)) + 105px);width:54px;height:54px;min-height:54px;padding:0;border-radius:50%;background:rgba(255,255,255,.88);border:2px solid rgba(255,255,255,.95);box-shadow:0 2px 8px rgba(0,0,0,.25);font-weight:600;font-size:15px;display:none;touch-action:manipulation}
+body.visit #spdBtn{display:block}
 #mini{position:fixed;z-index:11;right:10px;top:max(10px,env(safe-area-inset-top));width:150px;height:110px;border-radius:12px;background:rgba(255,255,255,.75);display:none;backdrop-filter:blur(6px)}
 body.visit #mini{display:block}
 #toast{position:fixed;z-index:30;left:50%;top:calc(max(10px,env(safe-area-inset-top)) + 58px);transform:translate(-50%,-8px);background:rgba(30,29,27,.86);color:#fff;padding:8px 14px;border-radius:20px;font-size:14px;opacity:0;transition:.25s;pointer-events:none;white-space:nowrap}
@@ -151,6 +155,7 @@ body.visit .cross{display:block}
   <div class="r2"><button data-a="rl">Pivoter ↺</button><button data-a="rr">Pivoter ↻</button><button data-a="del">Supprimer</button><button data-a="done">Terminé</button></div>
 </div>
 <div id="joy" aria-label="Joystick de déplacement"><div id="knob"></div></div>
+<button id="spdBtn" aria-label="Vitesse de marche">×1</button>
 <canvas id="mini" aria-label="Mini-plan"></canvas>
 <div class="cross"></div>
 <div id="toast" role="status"></div>
