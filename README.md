@@ -22,9 +22,10 @@ En ligne : https://santinlivio9-hub.github.io/mas-provencal-3d/
 - **Déplacements** : inertie douce, balancement de marche désactivable (réglages), vitesse ×0,5 / ×1 / ×2 (bouton rond ou touches 1-2-3), tap sur le sol = marcher jusqu'au point (anneau de destination).
 - **Pièces** : téléportation dans chaque pièce, mini-plan.
 - **Heure** : soleil, ciel, éclairage intérieur ; la nuit : étoiles, lune, piscine éclairée. Bouton « Réinitialiser » (garde l'heure).
-- **Visite guidée** (≈ 2 min 45) : survol, allée d'oliviers, rez-de-chaussée, terrasse et piscine, suite parentale, étage, cave et porte secrète, stand de tir, coucher de soleil. Pause par tap ou Espace, quitter par Échap.
-- **Rendu** : éclairage intérieur précalculé (AO + lumière des fenêtres, généré au chargement), cyprès en cartes alpha, lavande en touffes, herbe en relief qui ondule au vent (qualité haute, en visite), mobilier détaillé (coussins, couettes drapées, portes de placard moulurées).
-- **Performance** : textures KTX2 (repli WebP automatique), ombres légères en visite (1024 px sur mobile, zone ~12 m, recalculées après 2 m de déplacement), objets répétés en InstancedMesh, oliviers à deux niveaux de détail (le détaillé seulement en qualité haute). La qualité passe seule en « standard » si l'appareil rame.
+- **Visite guidée** (≈ 2 min 16, 31 arrêts numérotés « 7 / 31 ») : survol, allée d'oliviers, garage ; entrée, WC et vestiaire, couloir, bureau, suite parentale, dressing, salle d'eau ; salon cathédrale, cuisine, cellier, terrasse, piscine, pool house, home gym ; potager et verger ; mezzanine, chambres d'enfants 1-2-3, salle de bain, chambre d'invité et sa salle d'eau, lingerie ; escalier de cave, cave et casier pivotant, salle de garde, pas de tir ; coucher de soleil. Coupes en fondu entre zones éloignées. Pause par tap ou Espace, quitter par Échap.
+- **Rendu** : éclairage intérieur précalculé (AO + lumière des fenêtres, généré au chargement), ombres de contact sous les meubles et les modèles posés au sol (qualité standard), sols en parquet et pierre claire légèrement réfléchissants, vitrages côté soleil légèrement surexposés (suivent l'heure), cyprès en cartes alpha, lavande en touffes, herbe en relief qui ondule au vent (qualité haute, en visite), mobilier détaillé. Tone mapping ACES (AgX comparé, disponible avec `?tm=agx`).
+- **Performance** : textures KTX2 (repli WebP automatique), ombres légères en visite (1024 px sur mobile, zone ~12 m, recalculées après 2 m de déplacement, jamais sous terre), 4 lumières ponctuelles fixes déplacées sur les 4 lampes allumées les plus proches, mobilier affiché seulement sur le niveau courant à moins de 12 m, objets répétés en InstancedMesh (chaises, tabourets, plantes, livres, oliviers), petits objets sans ombre portée, modèles décoratifs lourds simplifiés, cyprès lointains très légers, oliviers à deux niveaux de détail (le détaillé seulement en qualité haute). La qualité passe seule en « standard » si l'appareil rame.
+- **Stabilité (iPhone)** : tous les shaders sont compilés et les textures envoyées au GPU pendant l'écran de chargement (sous-sol compris) ; le nombre de lumières ne change jamais ; caméras de surveillance en images fixes (rendues au chargement, puis une vue toutes les 5 s seulement dans la salle de garde) ; affichage par niveau avec hystérésis dans l'escalier de cave ; en cas de perte du contexte WebGL, « Rechargement de la 3D… » puis retour dans la dernière pièce visitée.
 - Les sauvegardes (`localStorage`, clés `mas-provencal-v1…`) restent compatibles avec les versions précédentes.
 
 ## Paramètres d'URL
@@ -34,6 +35,7 @@ En ligne : https://santinlivio9-hub.github.io/mas-provencal-3d/
 | `?cinema=1` | masque toute l'interface (captures vidéo) ; se combine : `?tour=1&cinema=1` |
 | `?stats=1` | affiche images/s, appels de dessin, triangles, qualité, taille des ombres, textures KTX2 |
 | `?ktx2=0` | désactive le KTX2 et charge les textures/modèles WebP d'origine |
+| `?tm=agx` | tone mapping AgX étalonné au lieu d'ACES (comparaison) ; réglage fin `?tm=agx&agx=saturation,contraste,exposition` (défaut `1.25,1.35,1.4`) |
 
 ## Conversion KTX2
 Les fichiers `assets/tex/*.ktx2` et `assets/models/ktx2/*.glb` sont générés à partir des originaux (conservés comme repli) :
@@ -46,9 +48,18 @@ cd tools && npm install && ./convert-ktx2.sh
 - couleur (`_diff`) : `toktx --t2 --encode etc1s --clevel 4 --qlevel 200 --genmipmap --assign_oetf srgb --lower_left_maps_to_s0t0`
 - rugosité/AO : idem en `--qlevel 160 --assign_oetf linear`
 - normales (`_nor`) : réduites à 512 px, `--encode uastc --uastc_quality 2 --uastc_rdo_l 4 --zcmp 22 --assign_oetf linear`
-- modèles : `webp2png.mjs` (WebP → PNG, gltf-transform ne réencode pas le WebP) → `gltf-transform resize` (normales 512) → `uastc` (normales) → `etc1s --quality 180` (le reste) → `meshopt`
+- modèles : `webp2png.mjs` (WebP → PNG, gltf-transform ne réencode pas le WebP) → `gltf-transform resize` (normales 512) → `uastc` (normales) → `etc1s --quality 180` (le reste) → `simplify --error 0.002` pour les objets décoratifs les plus lourds (bougeoir, plantes, livres, lanterne…, liste dans le script) → `meshopt`
 
 Le transcodeur Basis est chargé depuis jsdelivr (Three.js 0.160).
+
+## Test de stabilité
+`tests/escalier.mjs` (Playwright) : 10 allers-retours dans l'escalier de cave, jonction des deux escaliers, 3 visites guidées accélérées ; vérifie l'absence d'erreur console, de perte du contexte WebGL, de position invalide, d'oscillation de l'affichage, et qu'aucune caméra de surveillance n'est rendue dans l'escalier ou en visite guidée.
+
+```bash
+python3 -m http.server 8000          # à la racine du site
+cd tests && npm install && npm run escalier
+# options : ALLERS=3 TOURS=1 BASE=http://localhost:8000
+```
 
 ## Structure
 - `index.html` : interface
