@@ -161,7 +161,12 @@ function regenEnvMap() {
 let hdrEnv = null, useHdr = false;
 async function loadHdr() {
   try {
-    const t = await new THREE.TextureLoader().loadAsync('assets/hdr/sky.webp');
+    const t0 = await new THREE.TextureLoader().loadAsync('assets/hdr/sky.webp');
+    // ramené à 1024 px de large : carte d'environnement de même taille (256) que celle du ciel calculé la nuit,
+    // sinon tous les shaders changent de variante (et se recompilent) au coucher du soleil
+    const cv2 = document.createElement('canvas'); cv2.width = 1024; cv2.height = 512;
+    cv2.getContext('2d').drawImage(t0.image, 0, 0, 1024, 512); t0.dispose();
+    const t = new THREE.CanvasTexture(cv2);
     t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace;
     hdrEnv = pmrem.fromEquirectangular(t).texture; t.dispose();
   } catch (e) { console.warn('HDRI', e); }
@@ -199,12 +204,38 @@ let saveT = 0;
 function saveCfg() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) { } }, 250); }
 
 // ---------- lumières ----------
-const eveningLights = [];
+// Les lampes (soir, cheminée, sous-sol) ne sont plus des PointLight : ce sont des sources, et un réservoir FIXE de
+// 4 PointLight est placé sur les 4 sources allumées les plus proches (fondu enchaîné à chaque changement).
+// Le nombre de lumières ne change jamais : aucune recompilation des shaders.
+const eveningLights = [], SRC = [];
 function addLight(p, color, inten, dist, evening = true) {
-  const L = new THREE.PointLight(color, evening ? 0 : inten, dist, 2);
-  L.position.set(p[0], p[2], -p[1]); L.userData.base = inten; scene.add(L);
-  if (evening) eveningLights.push(L);
-  return L;
+  const s = { pos: new THREE.Vector3(p[0], p[2], -p[1]), color: new THREE.Color(color), distance: dist, intensity: evening ? 0 : inten, userData: { base: inten }, lv: p[2] < -0.5 ? -1 : p[2] > 3 ? 1 : 0 };
+  SRC.push(s); if (evening) eveningLights.push(s);
+  return s;
+}
+const POOL = Array.from({ length: 4 }, () => { const L = new THREE.PointLight(0xffffff, 0, 10, 2); scene.add(L); return { L, s: null, w: 0 }; });
+const poolTop = [];
+function updatePool(dt) {
+  const ref = state.mode === 'orbit' && !state.tour ? orbit.target : camera.position;
+  const below = (state.mode === 'visit' || state.tour) && cullKey && cullKey !== 'up';
+  poolTop.length = 0;
+  for (const s of SRC) {
+    if (s.intensity < 0.02) continue;
+    // une lampe du sous-sol ne compte pas vue d'en haut, et inversement
+    const d = s.pos.distanceTo(ref) + ((s.lv === -1) !== !!below ? 60 : 0) - s.intensity * 0.05;
+    poolTop.push([d, s]);
+  }
+  poolTop.sort((a, b) => a[0] - b[0]); poolTop.length = Math.min(4, poolTop.length);
+  const want = poolTop.map(a => a[1]), k = Math.min(1, dt * 2.5);
+  for (const sl of POOL) {
+    if (sl.s && !want.includes(sl.s)) { sl.w -= k; if (sl.w <= 0) { sl.w = 0; sl.s = null; } }
+    else if (sl.s) sl.w = Math.min(1, sl.w + k);
+  }
+  for (const s of want) if (!POOL.some(sl => sl.s === s)) { const sl = POOL.find(sl => !sl.s); if (sl) { sl.s = s; sl.w = 0; } }
+  for (const { L, s, w } of POOL) {
+    if (!s) { L.intensity = 0; continue; }
+    L.position.copy(s.pos); L.color.copy(s.color); L.distance = s.distance; L.intensity = s.intensity * w;
+  }
 }
 
 // ---------- état de navigation ----------
@@ -287,7 +318,8 @@ async function init() {
   setQuality(quality);
   // modèles 3D : progression discrète, ombres recalculées à chaque arrivée
   let shT = 0;
-  MODELS.onLoad = () => { clearTimeout(shT); shT = setTimeout(requestShadow, 150); };
+  MODELS.onLoad = m => { if (m) noSmallShadows(m); clearTimeout(shT); shT = setTimeout(requestShadow, 150); };
+  for (const r of ROOMS) noSmallShadows(r.fg);
   MODELS.onProgress = () => { const el = $('mdl'); if (!el) return; el.textContent = `Modèles 3D ${MODELS.done}/${MODELS.total}`; el.hidden = MODELS.done >= MODELS.total; };
   MODELS.onProgress();
   const hot = window.claude?.hot;
@@ -305,6 +337,12 @@ async function init() {
   loop();
 }
 const tick = () => new Promise(r => setTimeout(r, 0));
+// petits objets (vases, livres, citrons, bougies, lampes de table, coussins…) : pas d'ombre portée
+const _bb = new THREE.Box3(), _sz = new THREE.Vector3();
+function noSmallShadows(root) {
+  root.updateMatrixWorld(true);
+  root.traverse(o => { if (!o.isMesh || o.isInstancedMesh || !o.castShadow) return; _bb.setFromObject(o).getSize(_sz); if (Math.max(_sz.x, _sz.y, _sz.z) < 0.45) o.castShadow = false; });
+}
 const DBG = { tourScale: 1 };
 let fireLight, grass = null;
 
@@ -512,6 +550,27 @@ function setCull(k) {
   // remontée : une seule mise à jour des ombres, 300 ms plus tard
   if (up && from && from !== 'up') { shadowHold = performance.now() + 300; shadowBox.size = -1; requestShadow(); }
 }
+// mobilier : en visite, seulement celui du niveau courant (et des pièces visibles d'un niveau à l'autre) à moins de ~12 m
+const SEE = { salon: ['mezz'], hall: ['mezz'], couloir: ['mezz'], mezz: ['salon', 'hall', 'couloir'] };
+let furnCulled = false, furnNext = 0;
+const rectDist = (r, x, y) => Math.hypot(Math.max(r[0] - x, 0, x - r[2]), Math.max(r[1] - y, 0, y - r[3]));
+function cullFurniture() {
+  const c = camera.position, x = c.x, y = -c.z, feet = c.y - 1.62;
+  const lvs = new Set();
+  if (cullKey === 'ss') lvs.add(-1);
+  else if (cullKey === 'stair') { lvs.add(-1); lvs.add(0); }
+  else if (feet > 2.4) lvs.add(1);
+  else { lvs.add(0); if (feet > 0.3 || (x > 9.4 && x < 11.4 && y > 7 && y < 12)) lvs.add(1); }   // escalier principal
+  const here = roomAt(x, y, feet + 0.5), extra = new Set(here ? SEE[here.id] || [] : []);
+  const outside = !here && feet > -0.5;
+  for (const r of ROOMS) {
+    const d = rectDist(r.r, x, y);
+    const v = extra.has(r.id) || (lvs.has(r.lv) && d < 12 && !(outside && r.lv !== 0) && c.y < 9);
+    if (r.fg.visible !== v) r.fg.visible = v;
+  }
+  furnCulled = true;
+}
+function showAllFurniture() { for (const r of ROOMS) r.fg.visible = true; furnCulled = false; }
 function showToast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 1800); }
 
 // ---------- entrées ----------
@@ -645,10 +704,10 @@ async function warmUp() {
   wait();
 }
 function compileHidden() {
-  const keys = Object.keys(G), vis = keys.map(k => G[k].visible);
-  for (const k of keys) G[k].visible = true;
+  const keys = Object.keys(G), vis = keys.map(k => G[k].visible), fv = ROOMS.map(r => r.fg.visible);
+  for (const k of keys) G[k].visible = true; for (const r of ROOMS) r.fg.visible = true;
   const p = renderer.compileAsync(scene, camera).catch(() => { });
-  keys.forEach((k, i) => G[k].visible = vis[i]);
+  keys.forEach((k, i) => G[k].visible = vis[i]); ROOMS.forEach((r, i) => r.fg.visible = fv[i]);
   return p;
 }
 
@@ -768,6 +827,8 @@ function loop() {
   }
   if (moving && frame % 3 === 0) requestShadow();
   flushShadow();
+  updatePool(dt);
+  if (state.mode === 'visit' || state.tour) { const n = performance.now(); if (n > furnNext) { furnNext = n + 250; cullFurniture(); } } else if (furnCulled) showAllFurniture();
   for (let i = 0; i < FX.flames.length; i++) { const f = FX.flames[i]; f.scale.y = 0.75 + Math.sin(t * 9 + i * 1.7) * 0.18 + Math.sin(t * 23 + i) * 0.1; f.scale.x = f.scale.z = 0.9 + Math.sin(t * 7 + i * 3) * 0.1; }
   if (fireLight) fireLight.intensity = 5 + Math.sin(t * 13) * 0.8 + Math.sin(t * 7.3) * 0.6;
   if (SITE.water) { MAT.water.normalMap.offset.set(t * 0.012, t * 0.008); }

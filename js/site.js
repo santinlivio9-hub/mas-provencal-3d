@@ -54,6 +54,19 @@ function cypressGeo() {
   }
   return mergeGeometries(parts);
 }
+// cyprès très léger (≈ 100 triangles) pour le paysage et les haies lointaines
+function cypressFarGeo() {
+  const g = new THREE.CylinderGeometry(0.5, 0.5, 1, 7, 6, false); g.translate(0, 0.5, 0);
+  const p = g.attributes.position, col = new Float32Array(p.count * 3), r = rng(11), c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const t = p.getY(i), rad = 0.62 * Math.sin(Math.min(1, (t + 0.08) * 1.15) * Math.PI) ** 0.8 + 0.06, j = 0.85 + r() * 0.3;
+    const x = p.getX(i), z = p.getZ(i), l = Math.hypot(x, z) || 1;
+    p.setXYZ(i, x / l * rad * j * 1.1, 0.4 + t * 7.2, z / l * rad * j * 1.1);
+    c.setHex([0x2c3f22, 0x34492a, 0x3b5230, 0x28381e][(r() * 4) | 0]); col.set([c.r, c.g, c.b], i * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals();
+  return mergeGeometries([part(new THREE.CylinderGeometry(0.08, 0.13, 1.0, 5), 0, 0.5, 0, 1, 1, 1, 0, 0, 0x5b4a3a), g.toNonIndexed()].map(x => { x = x.index ? x.toNonIndexed() : x; for (const k of Object.keys(x.attributes)) if (!['position', 'normal', 'color'].includes(k)) x.deleteAttribute(k); return x; }));
+}
 function planeTreeGeo() {
   const parts = [part(new THREE.CylinderGeometry(0.22, 0.32, 4.5, 8), 0, 2.25, 0, 1, 1, 1, 0, 0, 0xb5ad96)];
   const r = rng(8);
@@ -92,7 +105,7 @@ function landscape(G) {
   const dry = flat(G.ext, out, MAT.dry, -0.04);
   dry.receiveShadow = true;
   // collines (Alpilles) : anneau déplacé
-  const N = 180, size = 2400, g = new THREE.PlaneGeometry(size, size, N, N);
+  const N = 96, size = 2400, g = new THREE.PlaneGeometry(size, size, N, N);
   g.rotateX(-Math.PI / 2);
   const p = g.attributes.position, col = new Float32Array(p.count * 3);
   const r = rng(77);
@@ -143,12 +156,13 @@ function landscape(G) {
     if (x > PROP[0] - 5 && x < PROP[2] + 5 && y > PROP[1] - 5 && y < PROP[3] + 5) continue;
     (r() < 0.45 ? far : farOl).push([x, y, 0.8 + r() * 0.6]);
   }
-  scatter(G.ext, cypressGeo(), far, VC, false);
+  const cyFar = cypressFarGeo();
+  scatter(G.ext, cyFar, far, VC, false);
   scatter(G.ext, oliveGeo(), farOl, VC, false);
   // rangée de cyprès brise-vent
   const wind = []; for (let i = 0; i < 30; i++) wind.push([-60 + i * 3.4, 70, 1.1]);
   for (let i = 0; i < 24; i++) wind.push([70, -10 - i * 3.4, 1.0]);
-  scatter(G.ext, cypressGeo(), wind, VC, false);
+  scatter(G.ext, cyFar, wind, VC, false);
 }
 
 // ---------- propriété ----------
@@ -193,7 +207,10 @@ export function buildSite(G) {
   const hedge = [];
   for (let x = PROP[0] + 1.5; x < PROP[2] - 1; x += 2.3) { hedge.push([x, PROP[1] + 1.2, 0.75 + Math.random() * 0.2]); if (x < -11 || x > 1) hedge.push([x, PROP[3] - 1.2, 0.75 + Math.random() * 0.2]); }
   for (let y = PROP[1] + 3.5; y < PROP[3] - 2; y += 2.3) { hedge.push([PROP[0] + 1.2, y, 0.75 + Math.random() * 0.2]); hedge.push([PROP[2] - 1.2, y, 0.75 + Math.random() * 0.2]); }
-  scatter(G.ext, cypressGeo(), hedge);
+  // haie : version détaillée près de la maison, très légère au-delà de 30 m
+  const near = hedge.filter(([x, y]) => Math.hypot(x - 10, y - 4) < 30), farH = hedge.filter(([x, y]) => Math.hypot(x - 10, y - 4) >= 30);
+  scatter(G.ext, cypressGeo(), near);
+  scatter(G.ext, cypressFarGeo(), farH);
 
   // platanes le long de l'allée
   // allée bordée d'oliviers (modèle 3D)
