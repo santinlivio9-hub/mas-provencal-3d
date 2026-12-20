@@ -17,6 +17,8 @@ import { buildSite, SITE } from './site.js';
 import { buildFurniture, ITEMS, FX, LIB, item } from './furn.js';
 import { put, D2R } from './geo.js';
 import { createTour } from './tour.js';
+import { LOOK, hook, hookTree, CLAY_BG } from './look.js';
+import { createVitrine } from './vitrine.js';
 
 const $ = id => document.getElementById(id);
 const isTouch = matchMedia('(pointer:coarse)').matches;
@@ -34,8 +36,12 @@ THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars
 // exposition AgX : x1,4 le jour, x1,05 la nuit (sinon la nuit paraît plate et trop claire)
 const tmExpo = night => TM === 'agx' ? AGX_EXPO + (1.05 - AGX_EXPO) * night : 1;
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-const PR_MAX = Math.min(devicePixelRatio, isTouch ? 1.3 : 1.75);
-let PR = PR_MAX;
+// définition : jamais sous la résolution CSS (avant : jusqu'à ×0,75, d'où l'aspect pixelisé sur iPhone) ;
+// en mouvement entre ×1 et ×1,5 (mobile) selon la fluidité, et ×2 dès que l'image est immobile (netteté au repos)
+const PR_MIN = Math.min(devicePixelRatio, 1);
+const PR_MAX = Math.min(devicePixelRatio, isTouch ? 1.5 : 1.75);
+const PR_STILL = Math.min(devicePixelRatio, 2);
+let PR = PR_MAX, PR_DYN = PR_MAX;
 renderer.setPixelRatio(PR);
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = TM === 'agx' ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
@@ -99,7 +105,23 @@ function setShadowRes(n) {
   if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
   requestShadow();
 }
-scene.fog = new THREE.Fog(0xd8e2ea, 700, 4200);
+// brume : les collines lointaines bleuissent (perspective atmosphérique) au lieu de découper le ciel en carton
+scene.fog = new THREE.Fog(0xd8e2ea, 150, 2000);
+const fogBase = new THREE.Color(0xd8e2ea);
+// maquette blanche (intro) : fond uni clair, brouillard rapproché qui efface le paysage lointain
+let clayNow = 0;
+function applyFog() {
+  const c = clayNow;
+  scene.fog.color.copy(fogBase).lerp(CLAY_BG, c);
+  scene.fog.near = 150 + (90 - 150) * c; scene.fog.far = 2000 + (300 - 2000) * c;
+}
+function setClay(c) {
+  if (c === clayNow) return;
+  clayNow = c; LOOK.clay.value = c; applyFog();
+  const plain = c >= 0.5;
+  scene.background = plain ? CLAY_BG : null;
+  if (state.mode === 'orbit') { sky.visible = !plain; stars.visible = moon.visible = !plain && nightF > 0.02; }
+}
 
 function sunFromHour(h) {
   const t = (h - 6.3) / (21.2 - 6.3);
@@ -144,7 +166,7 @@ function setHour(h, regenEnv = true) {
   stars.visible = moon.visible = night > 0.02 && sky.visible;
   renderer.toneMappingExposure = (0.82 + night * 0.35) * tmExpo(night);
   updateGlass(dir, day);
-  scene.fog.color.setRGB(0.85 - night * 0.7, 0.88 - night * 0.7, 0.92 - night * 0.62);
+  fogBase.setRGB(0.85 - night * 0.7, 0.88 - night * 0.7, 0.92 - night * 0.62); applyFog();
   // éclairages du soir
   const lit = THREE.MathUtils.smoothstep(h, 19.3, 20.6) + (h < 7 ? 1 : 0);
   MAT.bulb.emissiveIntensity = lit * 4;
@@ -248,7 +270,7 @@ function updatePool(dt) {
 }
 
 // ---------- état de navigation ----------
-const state = { mode: 'orbit', level: 'all', roof: true, tour: false };
+const state = { mode: 'orbit', level: 'all', roof: true, tour: false, vit: false };
 const P = { x: 9, y: 9, feet: 0, yaw: 180 * D2R, pitch: -0.05, vz: 0 };
 const keys = {};
 const joy = { x: 0, y: 0, on: false };
@@ -291,6 +313,7 @@ async function init() {
   prog(0.88, 'Lumière des pièces…'); await tick();
   const bk = bakeRooms({ ROOMS, OPENINGS, LVZ, isExterior, under, MAT });
   console.info(`Éclairage précalculé : ${bk.count} matériaux en ${bk.ms.toFixed(0)} ms`);
+  calmColors();
   grass = createGrass(G.ext, {
     region: [-16, -24, 37, 18],
     exclude: [[-10.6, -0.6, 31.6, 12.6], [13, -18.2, 27, -7.8], [6, -6, 17, -0.4], [17, -4, 24, -0.4], [0.6, -6.4, 6, -2.2], [-0.4, -1.6, 31.4, -0.4], [24.4, -1.8, 31.4, -0.4],
@@ -313,7 +336,7 @@ async function init() {
   addLight([SITE.lights.terrace[0], SITE.lights.terrace[1], SITE.lights.terrace[2]], 0xffc070, 10, 14);
   addLight(SITE.lights.pool, 0x6fe0ff, 22, 14);
   for (const a of FX.always) addLight(a.p, a.c, a.i, a.d, false);
-  fireLight = addLight([FX.firePos[0], FX.firePos[1], FX.firePos[2]], 0xff8a3a, 6, 10, false);
+  fireLight = addLight([FX.firePos[0], FX.firePos[1], FX.firePos[2]], 0xff9c55, 6, 7, false);
   // caméras de surveillance
   setupFeeds();
   applyCfg();
@@ -329,7 +352,7 @@ async function init() {
   setQuality(quality);
   // modèles 3D : progression discrète, ombres recalculées à chaque arrivée
   let shT = 0;
-  MODELS.onLoad = m => { if (m) noSmallShadows(m); clearTimeout(shT); shT = setTimeout(requestShadow, 150); };
+  MODELS.onLoad = m => { if (m) { noSmallShadows(m); hookTree(m); } clearTimeout(shT); shT = setTimeout(requestShadow, 150); };
   for (const r of ROOMS) noSmallShadows(r.fg);
   MODELS.onProgress = () => { const el = $('mdl'); if (!el) return; el.textContent = `Modèles 3D ${MODELS.done}/${MODELS.total}`; el.hidden = MODELS.done >= MODELS.total; };
   MODELS.onProgress();
@@ -340,14 +363,31 @@ async function init() {
   // shaders compilés et textures envoyées au GPU avant d'enlever l'écran de chargement (sous-sol compris)
   prog(0.96, 'Préparation du rendu…');
   await warmUp();
-  resumeAfterLoss();
+  const resumed = resumeAfterLoss();
+  if (!resumed && !pendingTour && !document.body.classList.contains('cinema') && URLP.get('intro') !== '0') startVitrine();
   $('loading').classList.add('done');
   setTimeout(() => $('loading').remove(), 700);
   renderer.shadowMap.needsUpdate = true;
-  window.__mas = { ANIM, GLASS, CONTACT, DBG, feeds, cullState: () => cullKey, scene, nav, setSpeed, moveVisit, tour, SEGS, grass: () => grass, KTX, stars, MODELS, setQuality, floorAt, collide, keys, setMode, teleport, setOrbitView, setHour, renderer, state, P, ROOM, camera, orbit, applyLevels, interactAt, INTER };
+  window.__mas = { vit, startVitrine, exitVitrine, LOOK, setClay, ANIM, GLASS, CONTACT, DBG, feeds, cullState: () => cullKey, scene, nav, setSpeed, moveVisit, tour, SEGS, grass: () => grass, KTX, stars, MODELS, setQuality, floorAt, collide, keys, setMode, teleport, setOrbitView, setHour, renderer, state, P, ROOM, camera, orbit, applyLevels, interactAt, INTER };
   loop();
 }
 const tick = () => new Promise(r => setTimeout(r, 0));
+// couleurs calmées : enduits moins rosés, plafonds en sapin moins jaunes, poutres moins orangées, voûte de la cave moins vive
+function calmColors() {
+  hook(MAT.ceilWood, 0.6); MAT.ceilWood.color.set(0xf2ebe2);
+  hook(MAT.plasterCeil, 0.4);
+  hook(MAT.beam, 0.3); hook(MAT.lambris, 0.3); hook(MAT.oakDoor, 0.2);
+  hook(MAT.stoneIn, 0.3);
+  for (const r of ROOMS) {
+    const m = r.mats; if (!m) continue;
+    if (m.plaster) hook(m.wall, 0.35);
+    else if (r.id === 'garde') { hook(m.wall, 0.45); m.wall.color.set(0xd9cbb8); }
+    else hook(m.wall, 0.3);
+    hook(m.beam, 0.3);
+  }
+  // voûte de la cave (copie de la pierre intérieure posée sur le plafond de la cave)
+  ROOM.cave.gCeil.traverse(o => { if (o.isMesh && o.material !== MAT.stoneIn && o.material.map === MAT.stoneIn.map) { hook(o.material, 0.45); o.material.color.set(0xb9ab98); } });
+}
 // petits objets (vases, livres, citrons, bougies, lampes de table, coussins…) : pas d'ombre portée
 const _bb = new THREE.Box3(), _sz = new THREE.Vector3();
 function noSmallShadows(root) {
@@ -785,6 +825,7 @@ function renderFeeds(dt) {
 
 // ---------- préchauffage : shaders, textures, sous-sol ----------
 async function warmUp() {
+  hookTree(scene);
   const keys = Object.keys(G), vis = keys.map(k => G[k].visible);
   for (const k of keys) G[k].visible = true; sky.visible = stars.visible = moon.visible = true;
   const t0 = performance.now();
@@ -825,12 +866,13 @@ function saveResume(lost) {
 }
 function resumeAfterLoss() {
   let d = null; try { d = JSON.parse(sessionStorage.getItem(KEY + '-resume') || 'null'); } catch (e) { }
-  if (!d || !d.lost) return;
+  if (!d || !d.lost) return false;
   try { sessionStorage.setItem(KEY + '-resume', JSON.stringify({ ...d, lost: false })); } catch (e) { }
-  if (!d.visit) return;
+  if (!d.visit) return true;
   if (d.room && ROOM[d.room]) teleport(ROOM[d.room]);
   else if (Number.isFinite(d.x) && Math.abs(d.feet) < 0.2) { Object.assign(P, { x: d.x, y: d.y, feet: 0, yaw: d.yaw || 0, pitch: -0.05 }); setMode('visit'); }
   setTimeout(() => showToast('La 3D a été rechargée'), 900);
+  return true;
 }
 renderer.domElement.addEventListener('webglcontextlost', e => {
   e.preventDefault();
@@ -916,13 +958,64 @@ function tourFrame(dt) {
   if (Math.hypot(c.x - shadowBox.cx, c.z - shadowBox.cy) > (high ? 12 : 2) || shadowBox.size !== size) { shadowBox = { cx: c.x, cy: c.z, size }; placeShadow(); }
 }
 
+// ---------- intro vitrine ----------
+let vitHour = 17.5;
+const vit = createVitrine({
+  camera, LOOK,
+  setClay,
+  setShot: S => {
+    if (S.kind === 'in') { if (state.mode !== 'visit') setMode('visit'); }
+    else {
+      if (state.mode !== 'orbit') setMode('orbit');
+      orbit.enabled = false;
+      state.level = S.kind === 'maq' ? 'rdc' : 'all'; state.roof = S.kind !== 'maq'; applyLevels();
+      sky.visible = clayNow < 0.5;
+    }
+    document.body.classList.toggle('vit-light', S.kind === 'maq');
+    if (Math.abs(cfg.hour - S.hour) > 0.01) setHour(S.hour);
+  },
+  place: (p, S) => {
+    if (S.kind === 'in') {
+      P.x = p[0]; P.y = p[1]; P.feet = p[2] - 1.62;
+      const r = roomAt(P.x, P.y, P.feet + 0.5);
+      fill.intensity = r ? (r.lv === -1 ? 0.9 : 0.45) * (0.6 + 0.4 * (1 - sunI / 3.4)) : 0;
+      lastRoom = r; cullVisit();
+      if (Math.hypot(P.x - shadowBox.cx, -P.y - shadowBox.cy) > 2 || shadowBox.size !== VS) { shadowBox = { cx: P.x, cy: -P.y, size: VS }; placeShadow(); }
+    } else {
+      // ombres : cadrage serré autour de ce que l'on regarde (plus fin qu'en vue maquette)
+      const l = S.b[1], size = S.kind === 'maq' ? 26 : S.id === 'hero' || S.id === 'fin' ? 30 : 12;
+      const cx = S.kind === 'maq' ? l[0] : (p[0] + l[0]) / 2, cy = S.kind === 'maq' ? l[1] : (p[1] + l[1]) / 2;
+      followShadow(cx, -cy, size);
+    }
+  },
+});
+function startVitrine() {
+  if (state.tour) tour.stop();
+  closeSheets(); cancelGoal();
+  if (!state.vit) vitHour = cfg.hour;
+  state.vit = true; vit.start();
+}
+function exitVitrine(next) {
+  if (!state.vit) return;
+  state.vit = false; vit.stop(); setClay(0);
+  document.body.classList.remove('vit-light');
+  state.roof = true; $('roofBtn').setAttribute('aria-pressed', false); $('roofBtn').textContent = 'Retirer le toit';
+  orbit.enabled = true;
+  setHour(vitHour); $('hour').value = vitHour;
+  if (next === 'visit') teleport(ROOM.salon);
+  else if (next === 'tour') tour.start();
+  else { setMode('orbit'); setOrbitView('ext'); }
+}
+
 // ---------- boucle ----------
 const clock = new THREE.Clock();
 function loop() {
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, clock.getDelta()), t = clock.elapsedTime;
   frame++;
-  if (state.tour) tourFrame(dt * DBG.tourScale);
+  const vMoved = state.vit ? vit.frame(dt) : false;
+  if (state.vit) { }
+  else if (state.tour) tourFrame(dt * DBG.tourScale);
   else if (state.mode === 'visit') { moveVisit(dt); if (frame % 4 === 0) drawMini(); }
   else orbit.update();
   if (pendingTour && (MODELS.done >= MODELS.total || clock.elapsedTime > 60) && frame > 30) { pendingTour = false; tour.start(); }
@@ -939,7 +1032,8 @@ function loop() {
   updatePool(dt);
   if (state.mode === 'visit' || state.tour) { const n = performance.now(); if (n > furnNext) { furnNext = n + 250; cullFurniture(); } } else if (furnCulled) showAllFurniture();
   for (let i = 0; i < FX.flames.length; i++) { const f = FX.flames[i]; f.scale.y = 0.75 + Math.sin(t * 9 + i * 1.7) * 0.18 + Math.sin(t * 23 + i) * 0.1; f.scale.x = f.scale.z = 0.9 + Math.sin(t * 7 + i * 3) * 0.1; }
-  if (fireLight) fireLight.intensity = 5 + Math.sin(t * 13) * 0.8 + Math.sin(t * 7.3) * 0.6;
+  // feu de cheminée : discret en plein jour (sinon il teinte en saumon les murs du salon et, à travers les cloisons, ceux des pièces voisines)
+  if (fireLight) fireLight.intensity = (1.2 + 3.8 * (1 - sunI / 3.4)) * (1 + Math.sin(t * 13) * 0.16 + Math.sin(t * 7.3) * 0.12);
   if (SITE.water) { MAT.water.normalMap.offset.set(t * 0.012, t * 0.008); }
   // étoiles et lune à l'infini (suivent la caméra)
   if (stars.visible) { stars.position.copy(camera.position); moon.position.copy(camera.position).addScaledVector(MOON_DIR, 1800); }
@@ -947,8 +1041,11 @@ function loop() {
   if (grass) grass.update(quality === 'haute' && (state.mode === 'visit' || state.tour), camera.position.x, -camera.position.z, camera.position.y, t);
   if (frame % 15 === 0) MODELS.updateLOD?.(false, camera.position);
   if (stats) renderer.info.reset();
+  updateStill(dt);
   renderFeeds(dt);
-  if (quality === 'haute' && composer) composer.render(dt); else renderer.render(scene, camera);
+  // image immobile : une image sur 3 sur mobile (flammes, eau), une sur 10 dans l'intro ; la première toujours
+  const skip = still.on && still.drawn && !shadowDirty && ((state.vit && !vMoved && frame % 10) || (isTouch && frame % 3));
+  if (!skip) { if (quality === 'haute' && composer) composer.render(dt); else renderer.render(scene, camera); still.drawn = still.on; }
   // images/s mesurées en temps réel (dt est plafonné à 0,05 s, il ne peut pas servir à compter)
   const now = performance.now(), rdt = Math.min(1, (now - lastNow) / 1000); lastNow = now;
   perf(rdt);
@@ -973,10 +1070,27 @@ function perf(dt) {
   if (MODELS.done < MODELS.total) return;
   if (quality === 'haute' && fps < 22 && pChecks++ < 4) { setQuality('standard', true); return; }
   // résolution dynamique : on baisse la définition si ça rame, on la remonte si ça suit
-  let np = PR;
-  if (fps < 28 && PR > 0.75) np = Math.max(0.75, PR - 0.15);
-  else if (fps > 50 && PR < PR_MAX) np = Math.min(PR_MAX, PR + 0.1);
-  if (np !== PR) { PR = np; renderer.setPixelRatio(PR); renderer.setSize(innerWidth, innerHeight); if (composer) { composer.setPixelRatio(PR); composer.setSize(innerWidth, innerHeight); } }
+  if (still.on) return;                     // image immobile : rendue en ×2, ne compte pas pour la fluidité
+  if (fps < 28 && PR_DYN > PR_MIN) PR_DYN = Math.max(PR_MIN, PR_DYN - 0.15);
+  else if (fps > 50 && PR_DYN < PR_MAX) PR_DYN = Math.min(PR_MAX, PR_DYN + 0.1);
+  setPR(PR_DYN);
+}
+function setPR(np) {
+  if (Math.abs(np - PR) < 1e-3) return;
+  PR = np; renderer.setPixelRatio(PR); renderer.setSize(innerWidth, innerHeight);
+  if (composer) { composer.setPixelRatio(PR); composer.setSize(innerWidth, innerHeight); }
+}
+// netteté au repos : caméra immobile depuis 0,35 s -> définition ×2 ; au premier mouvement, retour à la définition dynamique
+const still = { on: false, drawn: false, t: 0, m: new THREE.Matrix4() };
+const NO_STILL = URLP.get('still') === '0';      // mesures : pas de netteté au repos
+function updateStill(dt) {
+  if (NO_STILL) return;
+  camera.updateMatrixWorld();
+  const moved = !still.m.equals(camera.matrixWorld) || drag || jid !== null || nav.goal;
+  still.m.copy(camera.matrixWorld);
+  if (moved) { still.t = 0; if (still.on) { still.on = false; pAcc = pN = 0; setPR(PR_DYN); } return; }
+  still.t += dt;
+  if (!still.on && still.t > 0.35 && MODELS.done >= MODELS.total) { still.on = true; setPR(Math.max(PR_DYN, PR_STILL)); }
 }
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); if (composer) { composer.setSize(innerWidth, innerHeight); gtao.setSize(innerWidth, innerHeight); } });
 
@@ -1001,6 +1115,11 @@ function buildUI() {
   };
   // visite guidée
   $('tourBtn').onclick = () => { closeSheets(); tour.start(); };
+  $('introBtn').onclick = () => startVitrine();
+  $('vSkip').onclick = () => exitVitrine('maq');
+  $('vVisit').onclick = () => exitVitrine('visit');
+  $('vTour').onclick = () => exitVitrine('tour');
+  $('vMaq').onclick = () => exitVitrine('maq');
   $('tourPause').onclick = () => tour.setPaused(!tour.state.paused);
   $('tourAgain').onclick = () => tour.start();
   $('tourQuit').onclick = () => tour.stop();

@@ -528,7 +528,7 @@ function buildMaterials() {
   M.code = new THREE.MeshBasicMaterial({ map: T.code });
   M.cad = new THREE.MeshBasicMaterial({ map: T.cad });
   M.tv = new THREE.MeshBasicMaterial({ map: T.tv, color: 0x999999 });
-  M.wisteria = std({ color: 0x9c86c4, roughness: 0.9 });
+  M.wisteria = std({ color: 0xb9a6dc, roughness: 0.85 });
   M.lavender = std({ color: 0x8a74b8, roughness: 0.9 });
   M.rosemary = std({ color: 0x6d7a5a, roughness: 0.9 });
   M.boxwood = std({ color: 0x46592e, roughness: 0.9 });

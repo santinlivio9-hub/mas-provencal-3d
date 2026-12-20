@@ -16,7 +16,7 @@ page.on('console', m => { if (m.type() === 'error') errors.push('console : ' + m
 page.on('response', r => { if (r.status() >= 400) errors.push(`${r.status()} ${r.url()}`); });
 const fail = msg => { console.error('ÉCHEC :', msg); errors.push(msg); };
 
-await page.goto(BASE + '/?stats=1');
+await page.goto(BASE + '/?stats=1&intro=0');   // sans l'intro vitrine
 await page.waitForFunction(() => window.__mas && __mas.MODELS.done >= __mas.MODELS.total, null, { timeout: 300000 });
 await page.evaluate(() => {
   const m = window.__mas;

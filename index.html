@@ -7,6 +7,8 @@
 <meta name="claude:search" content="Maquette 3D interactive d'un grand mas provençal en pierre blonde avec jardin, piscine, terrasse sous pergola et paysage de collines. On tourne autour de la maison, on retire le toit, on affiche chaque niveau, on visite l'intérieur à la première personne ou on suit une visite guidée filmée, et un curseur fait passer du jour au soir. Rendu réaliste dans le navigateur, façon configurateur ou visite virtuelle d'architecte.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/@fontsource/cormorant-garamond@5/500.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/@fontsource/cormorant-garamond@5/500-italic.css" rel="stylesheet">
 <style>
 :root{color-scheme:light;--ink:#1e1d1b;--mute:#6b665e;--panel:rgba(255,255,255,.92);--line:rgba(30,29,27,.14);--acc:#2f5f8a}
 *{box-sizing:border-box;min-width:0}
@@ -81,6 +83,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--ink)}
   <button data-sheet="shRooms">Pièces</button>
   <button data-sheet="shTime">Heure</button>
   <button id="tourBtn">Visite guidée</button>
+  <button id="introBtn">Présentation</button>
 </div>
 
 <section class="sheet" id="shRooms" hidden>
@@ -138,6 +141,74 @@ body.tour-paused #tourBar .tb,#tourBar .tb:hover{opacity:1}
 body.tour .dock,body.tour .top,body.tour #joy,body.tour #spdBtn,body.tour #mini,body.tour .cross,body.tour #mdl,body.tour .sheet{display:none!important}
 body.cinema .dock,body.cinema .top,body.cinema #joy,body.cinema #spdBtn,body.cinema #mini,body.cinema .cross,body.cinema #mdl,body.cinema .sheet,body.cinema #toast,body.cinema #tourBar,body.cinema #stats{display:none!important}
 </style>
+
+<style>
+/* ---------- intro vitrine ---------- */
+#vit{position:fixed;inset:0;z-index:35;opacity:0;transition:opacity .6s}
+#vit.show{opacity:1}
+#vFade{position:fixed;inset:0;background:#eeebe6;opacity:0;pointer-events:none;z-index:0}
+#vScroll{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;scroll-snap-type:y mandatory;-webkit-overflow-scrolling:touch;touch-action:pan-y;scrollbar-width:none;z-index:1;-webkit-user-select:auto;user-select:auto}
+#vScroll::-webkit-scrollbar{display:none}
+.vs{position:relative;height:100vh;height:100lvh;scroll-snap-align:start;scroll-snap-stop:always;display:flex;flex-direction:column;justify-content:flex-end;padding:0 20px calc(max(22px,env(safe-area-inset-bottom)) + 18px)}
+.vbar{position:fixed;z-index:3;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:center;padding:max(14px,env(safe-area-inset-top)) 18px 10px;color:#fff;pointer-events:none}
+.vbar>*{pointer-events:auto}
+.vlogo{font:500 20px/1 'Cormorant Garamond',Georgia,serif;letter-spacing:.02em;text-shadow:0 1px 12px rgba(0,0,0,.25)}
+#vSkip{min-height:36px;padding:0 14px;border-radius:18px;border:1px solid rgba(255,255,255,.55);background:rgba(255,255,255,.18);color:#fff;font-size:13px;letter-spacing:.02em;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+body.vit-light .vbar{color:#2a2620}
+body.vit-light #vSkip{color:#2a2620;border-color:rgba(42,38,32,.25);background:rgba(255,255,255,.5)}
+body.vit-light .vlogo{text-shadow:none}
+/* page d'ouverture */
+.hero{justify-content:space-between;padding-top:calc(max(14px,env(safe-area-inset-top)) + 70px);color:#fff}
+.hero::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(20,16,12,.32),rgba(20,16,12,0) 34%,rgba(20,16,12,0) 52%,rgba(20,16,12,.5));pointer-events:none}
+.hero>*{position:relative}
+.kick{font-size:11px;letter-spacing:.22em;text-transform:uppercase;margin:0 0 10px;opacity:.9}
+.hero h1{font:500 clamp(64px,19vw,148px)/.86 'Cormorant Garamond',Georgia,serif;margin:0;letter-spacing:-.02em}
+.hero h1 em{font-style:italic;font-weight:500}
+.lede{font-size:16px;line-height:1.45;max-width:30ch;margin:16px 0 0;opacity:.95}
+.figs{display:grid;grid-template-columns:repeat(4,auto);gap:6px 18px;margin:0 0 18px;padding:14px 0 0;border-top:1px solid rgba(255,255,255,.4);max-width:520px}
+.figs div{display:flex;flex-direction:column}
+.figs dt{font-size:10px;letter-spacing:.16em;text-transform:uppercase;opacity:.8;order:2;margin-top:3px}
+.figs dd{margin:0;font:500 26px/1 'Cormorant Garamond',Georgia,serif}
+.cue{font-size:12px;letter-spacing:.14em;text-transform:uppercase;opacity:.85;display:flex;align-items:center;gap:10px}
+.cue::after{content:"";width:1px;height:28px;background:currentColor;animation:cue 1.8s ease-in-out infinite;transform-origin:top}
+@keyframes cue{0%{transform:scaleY(0)}50%{transform:scaleY(1)}100%{transform:scaleY(0);transform-origin:bottom}}
+@media (max-width:420px){.figs{grid-template-columns:repeat(2,auto)}}
+/* cartes en verre dépoli */
+.card{width:min(330px,100%);padding:18px 20px 20px;border-radius:16px;background:rgba(255,255,255,.58);border:1px solid rgba(255,255,255,.7);box-shadow:0 10px 40px rgba(40,30,20,.12);backdrop-filter:blur(20px) saturate(1.15);-webkit-backdrop-filter:blur(20px) saturate(1.15);color:#26221d;opacity:0;transform:translateY(14px);transition:opacity .7s,transform .7s}
+.vs.in .card{opacity:1;transform:none}
+.card .n{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:#7a6f61;margin:0 0 8px}
+.card h2{font:500 30px/1.02 'Cormorant Garamond',Georgia,serif;margin:0 0 8px;letter-spacing:-.005em}
+.card p{font-size:14px;line-height:1.5;margin:0;color:#3d372f}
+.vs.right{align-items:flex-end}
+.vs.vtop{justify-content:flex-start;padding-top:calc(max(14px,env(safe-area-inset-top)) + 64px)}
+/* fin */
+.fin .card{width:min(360px,100%)}
+.acts{display:flex;flex-direction:column;gap:8px;margin-top:16px}
+.acts button{min-height:48px;border-radius:12px;font-size:15px;border:1px solid rgba(38,34,29,.18);background:rgba(255,255,255,.7)}
+.acts button.pri{background:#26221d;color:#fff;border-color:#26221d}
+body.vit .dock,body.vit .top,body.vit #joy,body.vit #spdBtn,body.vit #mini,body.vit .cross,body.vit #mdl,body.vit .sheet,body.vit #toast,body.vit #tourBar{display:none!important}
+@media (prefers-reduced-motion:reduce){.card{transform:none}}
+</style>
+<div id="vit" hidden>
+  <div id="vFade"></div>
+  <div class="vbar"><span class="vlogo">Mas provençal</span><button id="vSkip">Passer l’intro</button></div>
+  <div id="vScroll">
+    <section class="vs hero" data-shot="hero">
+      <div><p class="kick">Alpilles · Provence</p><h1>Le <em>mas</em></h1><p class="lede">Une maison de pierre blonde, ouverte sur les oliviers et la lumière du soir.</p></div>
+      <div><dl class="figs"><div><dd>550 m²</dd><dt>habitables</dt></div><div><dd>5</dd><dt>chambres</dt></div><div><dd>3</dd><dt>niveaux</dt></div><div><dd>12 × 6</dd><dt>piscine (m)</dt></div></dl><div class="cue">Faire défiler</div></div>
+    </section>
+    <section class="vs" data-shot="plan"><div class="card"><p class="n">01 — Le plan</p><h2>Trois niveaux, une seule respiration</h2><p>Les pièces de vie au rez-de-chaussée, les chambres à l’étage, la cave et la salle de garde sous la terre.</p></div></section>
+    <section class="vs" data-shot="matieres"><div class="card"><p class="n">02 — Les matières</p><h2>Pierre, chêne et terre cuite</h2><p>Pierre blonde, poutres de chêne, enduits à la chaux et tomettes : une palette chaude, sans rien d’ostentatoire.</p></div></section>
+    <section class="vs" data-shot="salon"><div class="card"><p class="n">03 — Salon</p><h2>Le volume jusqu’aux poutres</h2><p>La cheminée en pierre, la grande baie cintrée sur la terrasse et la mezzanine qui regarde le séjour.</p></div></section>
+    <section class="vs right" data-shot="cuisine"><div class="card"><p class="n">04 — Cuisine</p><h2>Une table pour se retrouver</h2><p>Îlot central, suspensions en laiton et le jardin à deux pas de la porte-fenêtre.</p></div></section>
+    <section class="vs" data-shot="terrasse"><div class="card"><p class="n">05 — Terrasse</p><h2>Dîner sous la glycine</h2><p>La pergola, la grande table et la cuisine d’été, à l’ombre jusqu’au soir.</p></div></section>
+    <section class="vs right" data-shot="piscine"><div class="card"><p class="n">06 — Piscine</p><h2>Douze mètres d’eau claire</h2><p>Bassin de 12 × 6 m, plage en pierre et pool house, face au jardin.</p></div></section>
+    <section class="vs" data-shot="suite"><div class="card"><p class="n">07 — Suite parentale</p><h2>Le calme de plain-pied</h2><p>Porte-fenêtre cintrée sur le jardin, dressing et salle d’eau privée.</p></div></section>
+    <section class="vs" data-shot="cave"><div class="card"><p class="n">08 — Cave voûtée</p><h2>Sous la voûte, un passage</h2><p>Casiers à vin dans la pierre, et derrière l’un d’eux, l’accès secret à la salle de garde.</p></div></section>
+    <section class="vs fin" data-shot="fin"><div class="card"><p class="n">À vous</p><h2>Entrez dans le mas</h2><p>Promenez-vous librement, suivez la visite guidée de toutes les pièces, ou revenez à la maquette.</p>
+      <div class="acts"><button class="pri" id="vVisit">Visiter librement</button><button id="vTour">Visite guidée</button><button id="vMaq">Vue maquette</button></div></div></section>
+  </div>
+</div>
 <div id="fade"></div>
 <div id="stats" hidden style="position:fixed;z-index:45;left:8px;top:max(64px,calc(env(safe-area-inset-top) + 58px));background:rgba(0,0,0,.66);color:#9f9;font:12px/1.3 ui-monospace,Menlo,monospace;padding:4px 8px;border-radius:6px;pointer-events:none"></div>
 <div id="tourBar"><div id="tourCap" aria-live="polite"></div><div class="tb"><button id="tourPause">Pause</button><button id="tourAgain" hidden>Revoir</button><button id="tourQuit">Quitter</button></div><div id="tourProg"><i></i></div></div>

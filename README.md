@@ -18,12 +18,13 @@ python3 -m http.server 8000
 En ligne : https://santinlivio9-hub.github.io/mas-provencal-3d/
 
 ## Fonctionnalités
+- **Intro « vitrine »** (au chargement, rejouable par le bouton « Présentation ») : page de présentation façon plaquette d'architecte, pilotée par le défilement. Ouverture sur le mas au soir (titre, surface, chambres, niveaux, piscine), puis la maquette en plâtre blanc vue de dessus, qui prend ses vraies matières en défilant, puis salon, cuisine, terrasse, piscine, suite parentale et cave, chaque plan avec une carte en verre dépoli. Fondus clairs entre les plans. À la fin : « Visiter librement », « Visite guidée » ou « Vue maquette » ; « Passer l'intro » à tout moment.
 - **Vue maquette / Visiter** : orbite autour du mas, ou visite à hauteur d'yeux (joystick ou ZQSD/flèches, glisser pour regarder).
 - **Déplacements** : inertie douce, balancement de marche désactivable (réglages), vitesse ×0,5 / ×1 / ×2 (bouton rond ou touches 1-2-3), tap sur le sol = marcher jusqu'au point (anneau de destination).
 - **Pièces** : téléportation dans chaque pièce, mini-plan.
 - **Heure** : soleil, ciel, éclairage intérieur ; la nuit : étoiles, lune, piscine éclairée. Bouton « Réinitialiser » (garde l'heure).
 - **Visite guidée** (≈ 2 min 16, 31 arrêts numérotés « 7 / 31 ») : survol, allée d'oliviers, garage ; entrée, WC et vestiaire, couloir, bureau, suite parentale, dressing, salle d'eau ; salon cathédrale, cuisine, cellier, terrasse, piscine, pool house, home gym ; potager et verger ; mezzanine, chambres d'enfants 1-2-3, salle de bain, chambre d'invité et sa salle d'eau, lingerie ; escalier de cave, cave et casier pivotant, salle de garde, pas de tir ; coucher de soleil. Coupes en fondu entre zones éloignées. Pause par tap ou Espace, quitter par Échap.
-- **Rendu** : éclairage intérieur précalculé (AO + lumière des fenêtres, généré au chargement), ombres de contact sous les meubles et les modèles posés au sol (qualité standard), sols en parquet et pierre claire légèrement réfléchissants, vitrages côté soleil légèrement surexposés (suivent l'heure), cyprès en cartes alpha, lavande en touffes, herbe en relief qui ondule au vent (qualité haute, en visite), mobilier détaillé. Tone mapping ACES (AgX comparé, disponible avec `?tm=agx`).
+- **Rendu** : définition jamais sous la résolution de l'écran, ×2 dès que l'image est immobile (netteté au repos) ; enduits, plafonds et poutres aux couleurs calmées ; brume sur les collines lointaines ; grappes de glycine en fleurs ; feu de cheminée discret le jour ; éclairage intérieur précalculé (AO + lumière des fenêtres, généré au chargement), ombres de contact sous les meubles et les modèles posés au sol (qualité standard), sols en parquet et pierre claire légèrement réfléchissants, vitrages côté soleil légèrement surexposés (suivent l'heure), cyprès en cartes alpha, lavande en touffes, herbe en relief qui ondule au vent (qualité haute, en visite), mobilier détaillé. Tone mapping ACES (AgX comparé, disponible avec `?tm=agx`).
 - **Performance** : textures KTX2 (repli WebP automatique), ombres légères en visite (1024 px sur mobile, zone ~12 m, recalculées après 2 m de déplacement, jamais sous terre), 4 lumières ponctuelles fixes déplacées sur les 4 lampes allumées les plus proches, mobilier affiché seulement sur le niveau courant à moins de 12 m, objets répétés en InstancedMesh (chaises, tabourets, plantes, livres, oliviers), petits objets sans ombre portée, modèles décoratifs lourds simplifiés, cyprès lointains très légers, oliviers à deux niveaux de détail (le détaillé seulement en qualité haute). La qualité passe seule en « standard » si l'appareil rame.
 - **Stabilité (iPhone)** : tous les shaders sont compilés et les textures envoyées au GPU pendant l'écran de chargement (sous-sol compris) ; le nombre de lumières ne change jamais ; caméras de surveillance en images fixes (rendues au chargement, puis une vue toutes les 5 s seulement dans la salle de garde) ; affichage par niveau avec hystérésis dans l'escalier de cave ; en cas de perte du contexte WebGL, « Rechargement de la 3D… » puis retour dans la dernière pièce visitée.
 - Les sauvegardes (`localStorage`, clés `mas-provencal-v1…`) restent compatibles avec les versions précédentes.
@@ -35,6 +36,8 @@ En ligne : https://santinlivio9-hub.github.io/mas-provencal-3d/
 | `?cinema=1` | masque toute l'interface (captures vidéo) ; se combine : `?tour=1&cinema=1` |
 | `?stats=1` | affiche images/s, appels de dessin, triangles, qualité, taille des ombres, textures KTX2 |
 | `?ktx2=0` | désactive le KTX2 et charge les textures/modèles WebP d'origine |
+| `?intro=0` | démarre sans l'intro vitrine |
+| `?still=0` | désactive la netteté au repos (mesures de fluidité) |
 | `?tm=agx` | tone mapping AgX étalonné au lieu d'ACES (comparaison) ; réglage fin `?tm=agx&agx=saturation,contraste,exposition` (défaut `1.25,1.35,1.4`) |
 
 ## Conversion KTX2
@@ -63,7 +66,7 @@ cd tests && npm install && npm run escalier
 
 ## Structure
 - `index.html` : interface
-- `js/main.js` : rendu, navigation, interface · `tour.js` : visite guidée · `bake.js` : éclairage précalculé · `veg.js` : cyprès, lavande, herbe · `ktx.js` : chargeur KTX2 · `house.js` : murs, toits, escaliers · `furn.js` : mobilier · `site.js` : jardin et paysage · `tex.js` : textures et matériaux · `models.js` : chargement des modèles 3D · `geo.js` : utilitaires
+- `js/main.js` : rendu, navigation, interface · `vitrine.js` : intro vitrine · `look.js` : maquette blanche et couleurs calmées · `tour.js` : visite guidée · `bake.js` : éclairage précalculé · `veg.js` : cyprès, lavande, herbe · `ktx.js` : chargeur KTX2 · `house.js` : murs, toits, escaliers · `furn.js` : mobilier · `site.js` : jardin et paysage · `tex.js` : textures et matériaux · `models.js` : chargement des modèles 3D · `geo.js` : utilitaires
 - `assets/tex` : textures PBR (KTX2 + WebP) · `assets/hdr` : panorama d'éclairage · `assets/models` : modèles GLB (meshopt ; versions KTX2 dans `ktx2/`) · `tools/` : scripts de conversion
 
-Three.js 0.160 est chargé depuis cdn.jsdelivr.net (voir l'importmap dans `index.html`).
+Three.js 0.160 et la police Cormorant Garamond (@fontsource) sont chargés depuis cdn.jsdelivr.net (voir `index.html`).

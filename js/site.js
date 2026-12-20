@@ -265,6 +265,19 @@ export function buildSite(G) {
 }
 
 // ---------- terrasse couverte ----------
+// grappe de glycine : petites fleurs (icosaèdres) le long d'un axe qui pend, de plus en plus fines vers le bas (≈ 0,4 m)
+function wisteriaCluster() {
+  const parts = [], r = rng(11);
+  for (let k = 0; k < 9; k++) {
+    const t = k / 8, y = -0.03 - t * 0.4, rad = 0.055 * (1 - t * 0.8), n = t < 0.35 ? 3 : t < 0.7 ? 2 : 1;
+    for (let j = 0; j < n; j++) {
+      const a = j * 2.1 + k * 1.3 + r() * 0.5;
+      const g = new THREE.IcosahedronGeometry(0.026 * (1 - t * 0.45), 0);
+      g.translate(Math.cos(a) * rad, y, Math.sin(a) * rad); parts.push(g);
+    }
+  }
+  return mergeGeometries(parts, false);
+}
 function buildTerrace(G) {
   const T0 = new THREE.Group(); G.ext.add(T0);
   const P = new THREE.Group(); T0.add(P);
@@ -277,10 +290,10 @@ function buildTerrace(G) {
   // glycine : feuillage + grappes
   const lf = [], cl = [];
   const r = rng(5);
-  for (let i = 0; i < 520; i++) lf.push(mtx(6.3 + r() * 10.6, -(1.0 + r() * 5.0), 3.25 + r() * 0.3, r() * 6, 0.16 + r() * 0.16, 0.12, 0.16 + r() * 0.16));
-  for (let i = 0; i < 420; i++) cl.push(mtx(6.3 + r() * 10.6, -(0.9 + r() * 5.0), 2.9 + r() * 0.3, r() * 6, 0.07, 0.28 + r() * 0.22, 0.07));
+  for (let i = 0; i < 1300; i++) lf.push(mtx(6.3 + r() * 10.6, -(1.0 + r() * 5.0), 3.22 + r() * 0.26, r() * 6, 0.08 + r() * 0.09, 0.07, 0.08 + r() * 0.09));   // petites touffes nombreuses (moins « en blocs »)
+  for (let i = 0; i < 340; i++) cl.push(mtx(6.3 + r() * 10.6, -(0.9 + r() * 5.0), 3.2 + r() * 0.12, r() * 6, 1, 0.8 + r() * 0.6, 1));
   T0.add(instanced(blob(0.6, 1, 0.45, 7), MAT.vine || (MAT.vine = new THREE.MeshStandardMaterial({ color: 0x4f6a2e, roughness: 0.85, envMapIntensity: 0.4 })), lf));
-  T0.add(instanced(new THREE.ConeGeometry(0.6, 1, 6).rotateX(Math.PI), MAT.wisteria, cl));
+  T0.add(instanced(wisteriaCluster(), MAT.wisteria, cl, false));   // sans ombre portée (petits éléments)
   // guirlandes lumineuses
   const bulbs = [];
   for (let k = 0; k < 4; k++) {

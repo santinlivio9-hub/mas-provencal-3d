@@ -10,7 +10,11 @@ const bakedMats = [];
 
 function patchLightMap(m) {
   m.onBeforeCompile = sh => {
-    sh.fragmentShader = sh.fragmentShader.replace('vec3 lightMapIrradiance = lightMapTexel.rgb * lightMapIntensity;', 'vec3 lightMapIrradiance = vec3( 1.0, 0.94, 0.84 ) * lightMapTexel.g * lightMapIntensity;');
+    // le remplacement doit viser le morceau de shader déplié (avant : il visait une ligne encore cachée derrière
+    // #include et ne s'appliquait pas -> la carte (R = occlusion, G = lumière) teintait les murs en rose orangé)
+    const chunk = THREE.ShaderChunk.lights_fragment_maps.replace('vec3 lightMapIrradiance = lightMapTexel.rgb * lightMapIntensity;',
+      'vec3 lightMapIrradiance = mix( vec3( 1.0, 0.94, 0.84 ), vec3( 0.92 ), uClay ) * lightMapTexel.g * lightMapIntensity;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_maps>', chunk);
   };
   m.customProgramCacheKey = () => 'bake-g';
 }
