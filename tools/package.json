@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "description": "Outils de conversion KTX2 (non nécessaires pour faire tourner le site)",
+  "dependencies": {
+    "@gltf-transform/cli": "^4.5.1",
+    "sharp": "^0.35.6"
+  }
+}
