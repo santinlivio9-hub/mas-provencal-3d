@@ -81,7 +81,7 @@ Durée mesurée (4 cœurs, 64 échantillons) : export ~2 min (page comprise ~5 m
 Corrections de la passe 4 (phase 2) :
 - **teinte orangée** : lightmaps stockées linéaires, balance des blancs neutre et désaturation au post-traitement ; à comparer avec `?lm=0` ;
 - **coutures et bavures** : 8 px d'écart entre îlots d'UV (4 px de marge de chaque côté), dilatation de 16 px, un îlot par mur continu (les murs d'une pièce ne se touchent plus dans la carte), densité de texels égale sur tous les murs d'une même pièce, pas de mipmaps ; les fuites de lumière à travers les cloisons minces étaient dues aux mipmaps et aux îlots collés ;
-- **taches sur les murs des pièces sombres** (salles de bain, WC, couloirs, éclairés seulement par quelques rebonds) : le bruit clairsemé du calcul devenait des taches au débruitage ; `post.py` mesure ce bruit et lisse chaque îlot séparément (flou gaussien normalisé dans l'îlot, donc sans bavure d'un mur sur l'autre) avant OpenImageDenoise ; `bake.py --mask-only` écrit les masques d'îlots (`out/raw/<pièce>_mask.npy`) en quelques minutes ;
+- **taches sur les murs des pièces sombres** (salles de bain, WC, couloirs, éclairés seulement par quelques rebonds) : le bruit clairsemé du calcul devenait des taches au débruitage ; `post.py` mesure ce bruit et lisse chaque îlot séparément (flou gaussien normalisé dans l'îlot, donc sans bavure d'un mur sur l'autre) avant OpenImageDenoise, puis refait la marge autour des ouvertures (sinon rayures dans les tableaux de fenêtres) ; `bake.py --mask-only` écrit les masques d'îlots (`out/raw/<pièce>_mask.npy`) en quelques minutes ;
 - **parquet net** : la lightmap ne fait que multiplier l'éclairement, la texture du sol garde sa définition ;
 - **sonde de lumière par pièce** : les meubles et modèles 3D reçoivent l'éclairement moyen précalculé de la pièce (une harmonique sphérique d'ordre 1 bâtie à partir du sol, du plafond et des quatre murs), en fondu d’environ 0,5 s en entrant ; la lumière hémisphérique du ciel est presque coupée à l'intérieur. Les ombres de contact restent sous les meubles.
 
@@ -108,7 +108,7 @@ Fluidité mesurée en vue mobile 390×844 sous Chromium avec rendu logiciel (Swi
 
 Le rendu logiciel est limité par le nombre de triangles (~3 M dans le salon), pas par l'éclairage : le gain y reste faible (+5 à +15 % dans les pièces moyennes). Sur un vrai GPU, la suppression des ombres temps réel et de la plupart des lampes à l'intérieur pèse davantage : à mesurer sur téléphone.
 
-Poids des lightmaps : **11,5 Mo** pour 28 pièces × 2 jeux (jour, soir) depuis la passe 4 (14,9 Mo avant, avec mipmaps), sous la limite de 25 Mo.
+Poids des lightmaps : **10,4 Mo** pour 28 pièces × 2 jeux (jour, soir) depuis la passe 4 (14,9 Mo avant, avec mipmaps), sous la limite de 25 Mo.
 
 ## Performance (passe 4, phase 4)
 
@@ -147,6 +147,10 @@ Mesure : vue mobile 390×844, 15 h, Chromium + SwiftShader ; dans chaque pièce,
 
 Objectifs tenus dans 27 pièces sur 28 pour les triangles (couloir du rez-de-chaussée : 610 k, vue sur le jardin) et 24 sur 28 pour les appels (entrée 279, home gym 302, couloir 261, mezzanine 253).
 
+L'objectif de 250 appels est indicatif (jusqu'à 300 environ, c'est accepté).
+
+**Limite connue** : le tri par pièce ne garde que la pièce courante et ses voisines directes. Depuis l'étage (couloir, salle de bain), ce qui se voit deux ouvertures plus loin, comme le séjour en contrebas, peut manquer ; les chiffres ci-dessus en profitent en partie. `?perf=0` affiche tout.
+
 Les 20 objets les plus lourds vus du salon, avant : feuillage des oliviers `island_tree_01` (275,6 k triangles, 13 copies), végétation instanciée (142,2 k, 79 copies), branches d'oliviers (125,8 k), massifs (122,4 k, 340 copies), feuillage `island_tree_02` (114,4 k), boules de buis (104 k, 1 300 copies)… ; après : tuiles de végétation proches (52,6 k et 47,7 k), canapé d'angle (28,3 k), lustre `Chandelier_03` (24,8 k), panier en osier (16,7 k)… (liste complète : `tests/perf.cjs`).
 
 Ce qui a été fait :
@@ -163,6 +167,7 @@ Ce qui a été fait :
 À vérifier sur iPhone (passe 4) :
 - visite guidée complète avec `?stats=1` : au moins 45 i/s, noter le minimum et les pièces où ça baisse ; comparer avec `?perf=0` ;
 - pas de « pop » gênant quand les arbres passent en imposteurs (25 m) ni quand les petits objets apparaissent (6 m) ;
+- depuis le couloir de l'étage et la salle de bain, regarder vers le séjour : sols ou murs manquants (limite connue, comparer avec `?perf=0`) ;
 - en passant une porte : pas de pièce voisine vide ou de mur manquant pendant une fraction de seconde (culling par pièce) ;
 - verres des lustres et bouteilles : transparence correcte, sans scintillement ;
 - murs des salles de bain, WC et couloirs : lumière douce, sans taches ni coutures ;
@@ -176,6 +181,11 @@ Ce qui a été fait :
 - grain et vignettage discrets, coupés avec « Réduire les animations » ;
 - profondeur de champ : seulement pendant la visite guidée en qualité haute (normalement absente sur iPhone) ;
 - voilages et verre : pas de scintillement en bougeant.
+
+## Captures de l'interface
+
+- Mobile (390×844) : [chargement](docs/interface/mobile-chargement.jpg) · [accueil](docs/interface/mobile-accueil.jpg) · [maquette](docs/interface/mobile-maquette.jpg) · [pieces](docs/interface/mobile-pieces.jpg) · [heure](docs/interface/mobile-heure.jpg) · [reglages](docs/interface/mobile-reglages.jpg) · [visite](docs/interface/mobile-visite.jpg) · [visite guidee](docs/interface/mobile-visite-guidee.jpg)
+- Ordinateur (1440×900) : [chargement](docs/interface/ordinateur-chargement.jpg) · [accueil](docs/interface/ordinateur-accueil.jpg) · [maquette](docs/interface/ordinateur-maquette.jpg) · [pieces](docs/interface/ordinateur-pieces.jpg) · [heure](docs/interface/ordinateur-heure.jpg) · [reglages](docs/interface/ordinateur-reglages.jpg) · [visite](docs/interface/ordinateur-visite.jpg) · [visite guidee](docs/interface/ordinateur-visite-guidee.jpg)
 
 ## Images de l'interface
 

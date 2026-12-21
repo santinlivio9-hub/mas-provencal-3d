@@ -65,6 +65,17 @@ def smooth(a, mask, s):
         sub = out[y0:y1, x0:x1]; sub[m > 0] = (num / np.maximum(den, 1e-6))[m > 0]
     return out
 
+def dilate(a, mask, n):
+    # marge faite ici, en une fois pour toute l'image : chaque texel vide prend la moyenne de ses voisins remplis
+    a = np.where(mask[..., None], a, 0).astype(np.float32); m = mask.astype(np.float32)
+    for _ in range(n):
+        acc = np.zeros_like(a); cnt = np.zeros_like(m)
+        for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+            acc += np.roll(np.roll(a * m[..., None], dy, 0), dx, 1); cnt += np.roll(np.roll(m, dy, 0), dx, 1)
+        grow = (m == 0) & (cnt > 0)
+        a[grow] = acc[grow] / cnt[grow][:, None]; m[grow] = 1
+    return a
+
 LUM = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
 rooms, data, probes = {}, {}, {}
 tmp = tempfile.mkdtemp()
@@ -74,16 +85,19 @@ for r in meta['rooms']:
     if not all(os.path.exists(os.path.join(RAW, f'{rid}_{s}.pfm')) for s in ('day', 'eve')): continue
     for s in ('day', 'eve'):
         src, den = os.path.join(RAW, f'{rid}_{s}.pfm'), os.path.join(tmp, f'{rid}_{s}.pfm')
-        mp = os.path.join(RAW, f'{rid}_mask.npy')
-        if os.path.exists(mp):
-            raw, mk = read_pfm(src), np.load(mp)
-            nz = noise(raw, mk); sg = float(np.clip((nz - 0.4) * 20, 0, 7)) * r['size'] / 512
+        raw, mp = read_pfm(src), os.path.join(RAW, f'{rid}_mask.npy')
+        mk = np.load(mp) if os.path.exists(mp) else None      # sans masque (ancien précalcul) : débruitage seul
+        if mk is not None:
+            nz = noise(raw, mk)
             if nz > 0.55:
-                src = os.path.join(tmp, f'{rid}_{s}_lisse.pfm'); write_pfm(src, smooth(raw, mk, sg))
+                sg = float(np.clip((nz - 0.4) * 20, 0, 7)) * r['size'] / 512; raw = smooth(raw, mk, sg)
                 print(f'{rid} {s} : bruit {nz:.2f}, lissage {sg:.1f} texels', flush=True)
+            # marge refaite depuis la lumière lissée : celle du calcul brut étire le bruit en rayures autour des ouvertures
+            src = os.path.join(tmp, f'{rid}_{s}_lisse.pfm'); write_pfm(src, dilate(raw, mk, 16))
         subprocess.run([OIDN, '-f', 'RTLightmap', '--hdr', src, '-o', den], check=True, capture_output=True)
         a = np.maximum(read_pfm(den), 0)
-        used = read_pfm(src).sum(axis=2) > 0
+        if mk is not None: a = dilate(a, mk, 16)
+        used = (raw.sum(axis=2) > 0) & (mk if mk is not None else True)
         # balance des blancs (comme un appareil photo) : le rebond du parquet teinte tout en saumon ;
         # on neutralise la dominante moyenne de la pièce, fortement le jour, peu le soir (lumière chaude des lampes)
         wb = np.ones(3, dtype=np.float32)
