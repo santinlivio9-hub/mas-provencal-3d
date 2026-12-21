@@ -480,7 +480,7 @@ export function buildFurniture(G) {
   // ===== SALON =====
   item('salon', 'cheminee', 16.65, 3.5, 270, g => fireplace(g, MAT.stoneIn), { fixed: true });
   { const g = ROOM.salon.fg.children[ROOM.salon.fg.children.length - 1]; fire(g, 0, 0.4, -0.05); FX.firePos = [16.3, 3.5, 0.8]; }
-  item('salon', 'canape-angle', 11.42, 3.35, 90, g => { sofa(g, 3.0, fab('salon'), MAT.oakDark, 0, 0, 0); sofa(g, 2.2, fab('salon'), MAT.oakDark, 2.0, 1.57, -90); Bf(g, 0.92, 0.12, 0.92, MAT.oakDark, 2.0, 0.04, 0); R(g, 0.9, 0.28, 0.88, 0.06, fab('salon'), 2.0, 0.3, 0); R(g, 0.22, 0.55, 0.9, 0.08, fab('salon'), 2.35, 0.62, 0); R(g, 0.9, 0.55, 0.22, 0.08, fab('salon'), 2.0, 0.62, -0.35); plaid(g, 0.9, 0.85, 0.02, MAT.knit); cushion(g, 0.45, MAT.cognac, -1.0, 0.75, -0.18, -0.3); cushion(g, 0.45, MAT.olive, 1.0, 0.75, -0.18, -0.3); cushion(g, 0.42, MAT.linenB, 2.25, 0.75, 1.2, -0.3).rotation.y = Math.PI / 2; });
+  item('salon', 'canape-angle', 11.42, 3.35, 90, g => { sofa(g, 3.0, fab('salon'), MAT.oakDark, 0, 0, 0, 0.92, 'L'); sofa(g, 2.2, fab('salon'), MAT.oakDark, 2.0, 1.57, -90, 0.92, 'R'); Bf(g, 0.92, 0.12, 0.92, MAT.oakDark, 2.0, 0.04, 0); R(g, 0.9, 0.28, 0.88, 0.06, fab('salon'), 2.0, 0.3, 0); R(g, 0.22, 0.55, 0.9, 0.08, fab('salon'), 2.35, 0.62, 0); R(g, 0.9, 0.55, 0.22, 0.08, fab('salon'), 2.0, 0.62, -0.35); plaid(g, 0.9, 0.85, 0.02, MAT.knit); cushion(g, 0.45, MAT.cognac, -1.0, 0.75, -0.18, -0.3); cushion(g, 0.45, MAT.olive, 1.0, 0.75, -0.18, -0.3); cushion(g, 0.42, MAT.linenB, 2.25, 0.75, 1.2, -0.3).rotation.y = Math.PI / 2; });
   item('salon', 'tapis', 13.3, 3.4, 0, g => rug(g, 3.6, 3.0));
   item('salon', 'table-basse', 13.4, 3.4, 90, g => { coffeeTable(g, 1.5, 0.95); model(g, 'wooden_bowl_01', { x: 0.35, y: 0.4, z: 0.15 }); });
   item('salon', 'pouf', 15.05, 2.6, 0, pouf); item('salon', 'pouf', 15.05, 4.3, 0, pouf);
@@ -572,7 +572,7 @@ export function buildFurniture(G) {
   item('chambre', 'banc', 21.4, 3.45, 270, g => { R(g, 1.5, 0.12, 0.42, 0.04, MAT.cognac, 0, 0.42, 0); for (const s of [-1, 1]) Bf(g, 0.05, 0.38, 0.38, MAT.oakDark, s * 0.65, 0, 0); });
   item('chambre', 'tapis', 22.0, 3.45, 90, g => rug(g, 3.0, 2.6, MAT.knit));
   item('chambre', 'ecran-tv', 17.13, 3.45, 90, g => { const t = new THREE.Group(); t.position.y = 1.45; g.add(t); tvSet(t, 1.4); Bf(g, 1.8, 0.45, 0.42, MAT.oakFurn, 0, 0.15, 0.17); for (let i = 0; i < 3; i++) B(g, 0.56, 0.38, 0.01, MAT.rattan, -0.6 + i * 0.6, 0.38, 0.385); vase(g, 0.7, 0.6, 0.15, 0.8); });
-  item('chambre', 'fauteuil', 18.2, 1.25, 40, g => model(g, 'ArmChair_01'));
+  item('chambre', 'fauteuil', 18.2, 1.25, 40, g => model(g, 'GreenChair_01'));
   item('chambre', 'lampadaire', 17.55, 0.55, 0, g => floorLamp(g, 0, 0));
   item('chambre', 'plante', 23.45, 0.6, 0, g => modelInst(g, 'potted_plant_01'));
   FX.lamps.push([23.6, 1.95, 1.0]);
@@ -653,7 +653,7 @@ export function buildFurniture(G) {
   item('sdbc', 'double-vasque', 4.38, 9.3, 90, g => vanity(g, 1.4, 2), { fixed: true });
   item('wcE', 'wc', 7.4, 11.65, 0, toilet, { fixed: true });
   item('wcE', 'lave-mains', 7.75, 8.9, 270, g => { lathe(g, [[0, 0], [0.12, 0], [0.16, 0.12], [0.14, 0.12], [0, 0.02]], MAT.ceramic, 20, 0, 0.82, 0); }, { fixed: true });
-  item('mezz', 'fauteuils', 14.0, 8.0, 0, g => { model(g, 'ArmChair_01', { x: -0.65, ry: 0.25 }); model(g, 'ArmChair_01', { x: 0.65, ry: -0.25 }); model(g, 'round_wooden_table_01', { z: 0.85, s: 0.5 }); model(g, 'ceramic_vase_04', { z: 0.85, y: 0.5, s: 0.8 }); });
+  item('mezz', 'fauteuils', 14.0, 8.0, 0, g => { model(g, 'painted_wooden_sofa', { z: -0.1, s: 0.86 }); model(g, 'round_wooden_table_01', { z: 0.95, s: 0.5 }); model(g, 'ceramic_vase_04', { z: 0.95, y: 0.5, s: 0.8 }); });
   item('mezz', 'bibliotheque', 13.95, 11.75, 0, g => { model(g, 'wooden_bookshelf_worn', { s: 0.63 }); modelInst(g, 'book_encyclopedia_set_01', { y: 0.36, s: 0.75 }); modelInst(g, 'book_encyclopedia_set_01', { y: 0.63, s: 0.75 }); });
   item('mezz', 'liseuse', 16.1, 10.9, 210, g => armchair(g, MAT.olive, false));
   item('mezz', 'lampadaire', 16.6, 11.5, 0, g => floorLamp(g, 0, 0));
@@ -663,7 +663,7 @@ export function buildFurniture(G) {
   item('invite', 'lit-160', 18.1, 3.2, 90, g => bed(g, 1.6, fab('invite'), MAT.linenB));
   for (const y of [2.0, 4.4]) item('invite', 'chevet', 17.38, y, 90, chevet);
   item('invite', 'commode', 23.55, 4.9, 270, g => { model(g, 'painted_wooden_cabinet'); model(g, 'ceramic_vase_02', { x: -0.35, y: 1.18 }); model(g, 'ornate_mirror_01', { y: 1.45, z: -0.27, s: 1.1 }); });
-  item('invite', 'fauteuil', 22.9, 1.0, 315, g => model(g, 'ArmChair_01'));
+  item('invite', 'fauteuil', 22.9, 1.0, 315, g => model(g, 'GreenChair_01'));
   item('invite', 'banc', 19.55, 3.2, 90, g => { R(g, 1.3, 0.1, 0.4, 0.04, MAT.linenB, 0, 0.42, 0); for (const s of [-1, 1]) Bf(g, 0.05, 0.38, 0.36, MAT.oakDark, s * 0.55, 0, 0); });
   item('invite', 'tapis', 19.0, 3.2, 90, g => rug(g, 2.6, 2.4));
   item('palier', 'plante', 20.1, 7.0, 0, g => modelInst(g, 'potted_plant_01', { s: 0.9 }));

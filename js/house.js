@@ -1,7 +1,7 @@
 // Structure du mas : pièces, murs, ouvertures, sols, plafonds, toitures, escaliers
 import * as THREE from 'three';
 import { MAT, T, pbr, makeRoomMats } from './tex.js';
-import { B, Bf, C, S, mesh, uvBox, archPath, archShape, put, compact, D2R } from './geo.js';
+import { PERF4, B, Bf, R, C, S, mesh, uvBox, archPath, archShape, put, compact, D2R } from './geo.js';
 
 export const LVZ = { '-1': -2.8, 0: 0, 1: 3.1 };
 const EAVE = 5.1, PITCH = 0.3;
@@ -322,6 +322,7 @@ function gable(parent, { x0, x1, y0, y1, eave, pitch, over = 0.55, gOver = 0.3, 
     // pannes + faîtière
     for (const y of [3, 6, 9]) B(parent, x1 - x0, 0.26, 0.2, MAT.beam, cx, underFn(y) - 0.2, -y);
   }
+  if (PERF4) compact(parent);   // tuiles, génoises, chevrons : un objet par matériau
 }
 function buildRoofs(G) {
   const R = new THREE.Group(); G.roof.add(R);
@@ -337,6 +338,7 @@ function buildRoofs(G) {
       st.rotation.x = s * 0.55;
     }
   }
+  if (PERF4) compact(F);
   // appentis du gym
   const th = Math.atan(0.8 / 7), L = 7.4 / Math.cos(th);
   const gG = new THREE.Group(); put(gG, 27.7, 3, 0, 0); gG.rotation.y = Math.PI / 2; R.add(gG);
@@ -374,6 +376,7 @@ function buildStairs(G) {
   for (let y = s.y0 + 0.1; y < s.y1; y += 0.13) { const z = stairZ(s, y); B(g, 0.018, 0.9, 0.018, MAT.iron, 9.83, z + 0.5, -y); }
   const hr = B(g, 0.06, 0.05, L + 0.1, MAT.oakDark, 9.83, 1.55 + 0.95, -(s.y0 + s.y1) / 2); hr.rotation.x = -th;
   pushSeg('y', 9.8, 8.2, 11.4, -2.8, 3.0);
+  if (PERF4) compact(g);   // marches, contremarches, barreaux : un objet par matériau
   // escalier de cave (pierre), sous l'escalier principal
   const c = new THREE.Group(); G.ss.add(c);
   const s2 = STAIRS[1], n2 = 14, go2 = (s2.y1 - s2.y0) / n2, r2 = 2.8 / n2;
@@ -382,6 +385,7 @@ function buildStairs(G) {
     Bf(c, 1.18, 0.22, go2, MAT.calcaire, 10.4, z - 0.22, -y);
     if (z - 0.22 > -2.79) Bf(c, 1.18, z - 0.22 + 2.8, go2, MAT.stoneIn, 10.4, -2.8, -y);
   }
+  if (PERF4) compact(c);
 }
 
 // ---------- garde-corps ----------
@@ -398,6 +402,7 @@ function rail(G, x0, y0, x1, y1, z, lvG) {
   }
   pushSeg(Math.abs(y1 - y0) < 0.01 ? 'x' : 'y', Math.abs(y1 - y0) < 0.01 ? y0 : x0, Math.abs(y1 - y0) < 0.01 ? Math.min(x0, x1) : Math.min(y0, y1), Math.abs(y1 - y0) < 0.01 ? Math.max(x0, x1) : Math.max(y0, y1), z, z + 1.2);
   // bord de dalle
+  if (PERF4) compact(g);
   return g;
 }
 function buildRails(G) {
@@ -432,8 +437,9 @@ function glazed(w, h, rise, { bars = true, frameMat = MAT.frame } = {}) {
   const g = new THREE.Group();
   const outer = archShape(w, h, rise), inner = archPath(new THREE.Path(), -w / 2 + 0.05, w / 2 - 0.05, 0.05, h - 0.05, rise ? Math.max(0.01, rise - 0.05) : 0);
   outer.holes.push(inner);
-  const fr = new THREE.Mesh(new THREE.ExtrudeGeometry(outer, { depth: 0.06, bevelEnabled: false, curveSegments: 16 }), frameMat);
-  fr.position.z = -0.03; g.add(fr);
+  // profil de menuiserie adouci (petit chanfrein arrondi sur les arêtes)
+  const fr = new THREE.Mesh(new THREE.ExtrudeGeometry(outer, { depth: 0.048, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.004, bevelOffset: -0.004, bevelSegments: 2, curveSegments: 16 }), frameMat);
+  fr.position.z = -0.024; g.add(fr);
   const gs = archShape(w - 0.1, h - 0.1, rise ? Math.max(0.01, rise - 0.05) : 0);
   const gl = new THREE.Mesh(new THREE.ShapeGeometry(gs, 16), MAT.glass); gl.position.y = 0.05; gl.renderOrder = 2; g.add(gl);
   if (bars) {
@@ -461,9 +467,21 @@ function doorLeaf(w, h, mat, glass) {
   if (glass) { const gz = glazed(w, h, 0, {}); g.add(gz); }
   else {
     B(g, w, h, 0.045, mat, 0, h / 2, 0);
-    for (const z of [0.45, h - 0.55]) B(g, w - 0.2, h * 0.32, 0.02, mat, 0, z + 0.05, 0.03);
-    S(g, 0.025, MAT.brass, w / 2 - 0.08, 1.0, 0.06);
-    S(g, 0.025, MAT.brass, w / 2 - 0.08, 1.0, -0.06);
+    // deux panneaux moulurés par face : cadre en baguette arrondie + panneau central en relief
+    const pw = w - 0.24, ph = h * 0.34;
+    for (const yc of [0.15 + ph / 2, h - 0.2 - ph / 2]) for (const f of [-1, 1]) {
+      const z = f * 0.026;
+      for (const sy of [-1, 1]) R(g, pw, 0.03, 0.012, 0.005, mat, 0, yc + sy * (ph / 2 - 0.015), z, 2);
+      for (const sx of [-1, 1]) R(g, 0.03, ph - 0.06, 0.012, 0.005, mat, sx * (pw / 2 - 0.015), yc, z, 2);
+      R(g, pw - 0.14, ph - 0.14, 0.012, 0.006, mat, 0, yc, z, 2);
+    }
+    // béquilles en laiton : rosace + poignée coudée, des deux côtés
+    for (const f of [-1, 1]) {
+      const c = C(g, 0.028, 0.028, 0.012, MAT.brass, w / 2 - 0.08, 1.0, f * 0.028, 16); c.rotation.x = Math.PI / 2;
+      const t = C(g, 0.009, 0.009, 0.05, MAT.brass, w / 2 - 0.08, 1.0, f * 0.05, 10); t.rotation.x = Math.PI / 2;
+      const l = C(g, 0.009, 0.011, 0.12, MAT.brass, w / 2 - 0.13, 1.0, f * 0.075, 10); l.rotation.z = Math.PI / 2;
+    }
+    if (PERF4) compact(g);   // un seul objet par matériau pour le vantail
   }
   return g;
 }
@@ -483,12 +501,12 @@ function hinge(parent, leafObj, pivotU, openAng, startOpen, seg, label) {
 function buildOpenings(G) {
   MAT.frame = MAT.steel;
   MAT.shutter = new THREE.MeshStandardMaterial({ ...pbr('planks', { map: T.lambris, roughness: 0.8 }), color: 0xb7c2aa });
-  const lvG = { '-1': G.ss, 0: G.rdc, 1: G.et };
+  const lvG = { '-1': G.ss, 0: G.rdc, 1: G.et }, FRAMES = [];
   for (const op of O) {
     const out = outsideSign(op), grp = lvG[op.lv];
     const ext = out !== 0;
     const off = ext ? out * 0.12 : 0;                 // menuiserie en retrait dans l'ébrasement
-    const g = frameAt(op, off); grp.add(g);
+    const g = frameAt(op, off); grp.add(g); FRAMES.push(g); op.frame = g;
     const flip = ext ? out : 1;
     const doorSeg = () => pushSeg(op.ax, op.c, op.a - op.w / 2, op.a + op.w / 2, op.z, op.z + 2.2, { on: true });
     if (op.k === 'win') {
@@ -496,6 +514,14 @@ function buildOpenings(G) {
       if (op.frost) gz.children[1].material = MAT.glassFrost;
       if (ext) {
         const sill = Bf(g, op.w + 0.16, 0.06, 0.32, MAT.dalleExt, 0, -0.06, out * 0.24); sill.castShadow = true;
+        // crémone côté intérieur : tringle + poignée olive en laiton
+        if (op.w >= 0.6 && op.h >= 0.9) {
+          const hy = Math.min(1.1, op.h * 0.5), zi = -out * 0.045;
+          C(g, 0.006, 0.006, op.h - 0.2, MAT.brass, 0, op.h / 2, zi, 8);
+          B(g, 0.03, 0.07, 0.012, MAT.brass, 0, hy - 0.035, zi);
+          const lv = C(g, 0.008, 0.01, 0.11, MAT.brass, 0, hy - 0.06, zi - out * 0.012, 10); lv.rotation.z = 0.08;
+          S(g, 0.014, MAT.brass, 0, hy - 0.115, zi - out * 0.012, 1, 1.4, 1, 10);
+        }
         if (!op.rise && op.w < 1.3) for (const s of [-1, 1]) {
           const sh = shutter(op.w / 2, op.h); sh.position.set(s * (op.w / 2 + op.w / 4 + 0.03), 0, out * 0.47); if (out < 0) sh.rotation.y = Math.PI; g.add(sh);
         }
@@ -517,6 +543,7 @@ function buildOpenings(G) {
         const leafG = new THREE.Group();
         const lf = glazed(wl, lh, 0, {}); lf.position.x = s * wl / 2; leafG.add(lf);
         S(leafG, 0.02, MAT.brass, s * 0.06, 1.05, 0.04);
+        if (PERF4) compact(leafG);
         const angOpen = -s * 1.75 * flip;
         hinge(g, leafG, s * op.w / 2, angOpen, true, seg, op.k === 'pf' ? 'Porte-fenêtre' : 'Porte vitrée');
       }
@@ -537,6 +564,7 @@ function buildOpenings(G) {
       B(lf, op.w - 0.04, spring, 0.07, MAT.oakDoor, 0, spring / 2, 0);
       for (let i = 0; i < 3; i++) B(lf, op.w - 0.25, 0.08, 0.02, MAT.oakDark, 0, 0.4 + i * 0.75, 0.045 * flip);
       C(lf, 0.03, 0.03, 0.18, MAT.iron, op.w / 2 - 0.14, 1.05, 0.06 * flip, 8).rotation.x = Math.PI / 2;
+      if (PERF4) compact(lf);
       hinge(g, lf, -op.w / 2 + 0.02, 1.4 * flip, false, seg, "Porte d'entrée");
       const fan = new THREE.Group(); fan.position.y = spring; g.add(fan);
       const sh = new THREE.Shape(); sh.absarc(0, 0, op.w / 2, 0, Math.PI, false);
@@ -553,6 +581,7 @@ function buildOpenings(G) {
         B(lf, op.w / 2 - 0.02, spring, 0.06, MAT.oakDoor, s * (op.w / 4), spring / 2, 0);
         for (const z of [0.35, spring - 0.35]) B(lf, op.w / 2 - 0.1, 0.12, 0.03, MAT.oakDark, s * (op.w / 4), z, 0.04 * flip);
         B(lf, 0.06, 0.06, 0.03, MAT.iron, s * 0.12, 1.1, 0.06 * flip);
+        if (PERF4) compact(lf);
         hinge(g, lf, s * op.w / 2, s * 1.6 * flip, false, seg, 'Porte de garage');
       }
       const top = new THREE.Mesh(new THREE.ExtrudeGeometry(archPath(new THREE.Shape(), -op.w / 2, op.w / 2, 0, op.rise, op.rise * 0.999), { depth: 0.06, bevelEnabled: false }), MAT.oakDark);
@@ -604,6 +633,19 @@ function buildOpenings(G) {
       const a0 = op.a - op.w / 2, a1 = op.a + op.w / 2;
       segAdd(op.ax, op.c, a0, a1, 0, 2.6, op.gap ? [op.gap] : []);
     }
+  }
+  // passe 4 : chaque baie fixe devient un objet par matériau (vantaux mobiles exclus : pivots « keep »)
+  if (PERF4) {
+    // fenêtres extérieures fixes : regroupées par pan de façade (même ligne de mur, même niveau) en un objet par matériau
+    const WALL = new Map();
+    for (const op of O) if (op.k === 'win' && op.frame && isExterior(op)) {
+      const key = op.lv + '|' + op.ax + '|' + op.c;
+      let w = WALL.get(key); if (!w) { w = new THREE.Group(); w.name = 'fenetres'; lvG[op.lv].add(w); WALL.set(key, w); }
+      w.add(op.frame); op.frame = null;   // plus de tri par pièce pour celles-ci (toujours visibles)
+    }
+    const walls = new Set(WALL.values());
+    for (const g of FRAMES) if (!walls.has(g.parent)) compact(g);
+    for (const w of WALL.values()) compact(w);
   }
 }
 // Murs de liaison : fermeture des tableaux de baies sur les murs de refend (rien à faire)

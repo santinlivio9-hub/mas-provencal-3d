@@ -331,21 +331,27 @@ export function chairRush(p, x, z, rot) {
   for (const h of [0.62, 0.76, 0.9]) B(c, 0.42, 0.05, 0.025, MAT.oakDark, 0, h, -0.2);
   return c;
 }
-export function sofa(p, w, fab, wood, x, z, rot, d = 0.92) {
+export function sofa(p, w, fab, wood, x, z, rot, d = 0.92, arms = w >= 1.2 ? 'LR' : '') {
   const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot * D2R; p.add(g);
   Bf(g, w, 0.12, d, wood || MAT.oakDark, 0, 0.04, 0);
   R(g, w, 0.28, d - 0.05, 0.06, fab, 0, 0.3, 0);
   R(g, w, 0.55, 0.22, 0.08, fab, 0, 0.62, -d / 2 + 0.11);
-  const n = Math.max(1, Math.round(w / 0.8));
+  // accoudoirs arrondis (L = côté -x, R = côté +x) : le volume d'assise se resserre d'autant
+  const a = 0.17, aL = arms.includes('L') ? a : 0, aR = arms.includes('R') ? a : 0;
+  for (const s of [aL ? -1 : 0, aR ? 1 : 0]) if (s) {
+    R(g, a, 0.36, d - 0.02, 0.07, fab, s * (w / 2 - a / 2), 0.3, 0.01, 4);
+    puffy(g, a + 0.02, 0.1, d - 0.04, 0.05, fab, s * (w / 2 - a / 2), 0.62, 0.02, s > 0 ? 3 : 5, 0.22);
+  }
+  const wi = w - aL - aR, x0 = -w / 2 + aL, n = Math.max(1, Math.round(wi / 0.8));
   // coussins d'assise bombés avec passepoils, coussins de dossier gonflés et inclinés
   for (let i = 0; i < n; i++) {
-    const cx = -w / 2 + (i + 0.5) * w / n, cw = w / n - 0.03, cd = d - 0.28;
+    const cx = x0 + (i + 0.5) * wi / n, cw = wi / n - 0.03, cd = d - 0.28;
     puffy(g, cw, 0.16, cd, 0.07, fab, cx, 0.52, 0.1, i + 1, 0.26);
     piping(g, cw, cd, 0.07, 0.075, fab, cx, 0.52, 0.1); piping(g, cw, cd, 0.07, -0.07, fab, cx, 0.52, 0.1);
   }
   for (let i = 0; i < n; i++) {
-    const b = new THREE.Mesh(puffyGeo(w / n - 0.08, 0.16, 0.42, 0.08, i + 7, 0.3), fab); b.castShadow = b.receiveShadow = true;
-    b.rotation.x = Math.PI / 2 - 0.12; b.position.set(-w / 2 + (i + 0.5) * w / n, 0.8, -d / 2 + 0.27); g.add(b);
+    const b = new THREE.Mesh(puffyGeo(wi / n - 0.08, 0.16, 0.42, 0.08, i + 7, 0.3), fab); b.castShadow = b.receiveShadow = true;
+    b.rotation.x = Math.PI / 2 - 0.12; b.position.set(x0 + (i + 0.5) * wi / n, 0.8, -d / 2 + 0.27); g.add(b);
   }
   return g;
 }

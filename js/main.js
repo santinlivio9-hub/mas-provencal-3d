@@ -215,7 +215,7 @@ function setHour(h, regenEnv = true) {
   const lit = THREE.MathUtils.smoothstep(h, 19.3, 20.6) + (h < 7 ? 1 : 0);
   setLightmapTime(day, Math.min(1, lit));
   MAT.bulb.emissiveIntensity = lit * 4;
-  MAT.shade.emissiveIntensity = lit * 0.55;
+  MAT.shade.emissiveIntensity = lit * 0.9;   // abat-jour diffusant : lueur douce, le halo vient du bloom
   for (const L of eveningLights) L.intensity = L.userData.base * lit;
   // piscine : eau légèrement lumineuse et halos des spots à la surface
   if (MAT.water) { MAT.water.emissive.setHex(0x0b6470); MAT.water.emissiveIntensity = lit * 0.55; }

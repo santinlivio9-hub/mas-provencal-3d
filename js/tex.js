@@ -524,7 +524,7 @@ function buildMaterials() {
   M.led = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xe8f2ff, emissiveIntensity: 2 });
   M.ledWarm = new THREE.MeshStandardMaterial({ color: 0xffe2b0, emissive: 0xffb85c, emissiveIntensity: 1.2 });
   M.bulb = new THREE.MeshStandardMaterial({ color: 0xfff2d6, emissive: 0xffc875, emissiveIntensity: 0 }); // allumé le soir
-  M.shade = new THREE.MeshStandardMaterial({ map: T.fabric, color: 0xf1e7d6, emissive: 0xffb860, emissiveIntensity: 0, side: THREE.DoubleSide, roughness: 1 });
+  M.shade = new THREE.MeshStandardMaterial({ map: T.fabric, color: 0xf1e7d6, emissive: 0xffd6a8, emissiveMap: T.fabric, emissiveIntensity: 0, side: THREE.DoubleSide, roughness: 1 });
   M.fire = new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
   M.fireCore = new THREE.MeshBasicMaterial({ color: 0xfff0a0, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
   M.ember = new THREE.MeshStandardMaterial({ color: 0x331a0c, emissive: 0xff4a10, emissiveIntensity: 1.5 });

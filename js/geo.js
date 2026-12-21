@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { SimplifyModifier } from 'three/addons/modifiers/SimplifyModifier.js';
 
 export const D2R = Math.PI / 180;
 
@@ -15,8 +16,62 @@ export function uvBox(g, w, h, d) {
 }
 export function mesh(g, mat, cast = true) { const m = new THREE.Mesh(g, mat); m.castShadow = cast; m.receiveShadow = true; return m; }
 
-// boîte en coordonnées locales Three (x droite, y haut, z avant)
+// ---------- boîte biseautée ----------
+// Chaque face est une grille 4 × 4 (lignes à ±demi-côté et ±(demi-côté − r)) ; chaque sommet est ramené sur une boîte
+// arrondie : c = sommet borné à la boîte intérieure (demi-côtés − r), p = c + r · normalize(sommet − c).
+// Une arête = 2 bandes (une par face) : profil arrondi à 2 segments ; coin = 3 quarts de bande. Normales lissées
+// (normalize(p − c)) : l'arête « accroche » la lumière comme un vrai chant adouci. 108 triangles (12 pour une boîte vive).
+// UV en mètres, même orientation que BoxGeometry + uvBox (les textures restent posées pareil) ; 6 groupes px, nx, py, ny, pz, nz.
+const FACES = [
+  { n: 0, sn: 1, u: 2, du: -1, v: 1, dv: 1 }, { n: 0, sn: -1, u: 2, du: 1, v: 1, dv: 1 },
+  { n: 1, sn: 1, u: 0, du: 1, v: 2, dv: -1 }, { n: 1, sn: -1, u: 0, du: 1, v: 2, dv: 1 },
+  { n: 2, sn: 1, u: 0, du: 1, v: 1, dv: 1 }, { n: 2, sn: -1, u: 0, du: -1, v: 1, dv: 1 },
+];
+export function bevelRadius(w, h, d) {
+  const mn = Math.min(w, h, d);
+  if (mn < 0.015) return 0;                          // tiges, filets, plaques fines : arêtes vives
+  return Math.min(0.02, Math.max(0.006, 0.08 * mn), 0.3 * mn);
+}
+export function bevelBoxGeo(w, h, d, r = bevelRadius(w, h, d)) {
+  if (!(r > 0.002)) return uvBox(new THREE.BoxGeometry(w, h, d), w, h, d);
+  const H = [w / 2, h / 2, d / 2], I = H.map(x => x - r);
+  const pos = new Float32Array(6 * 16 * 3), nor = new Float32Array(6 * 16 * 3), uv = new Float32Array(6 * 16 * 2), idx = [];
+  const g = new THREE.BufferGeometry(), p = [0, 0, 0];
+  FACES.forEach((F, f) => {
+    const su = [-H[F.u], -I[F.u], I[F.u], H[F.u]], sv = [-H[F.v], -I[F.v], I[F.v], H[F.v]];
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
+      const k = f * 16 + j * 4 + i;
+      p[F.n] = F.sn * H[F.n]; p[F.u] = F.du * su[i]; p[F.v] = F.dv * sv[j];
+      let nx = 0, ny = 0, nz = 0;
+      const c = [Math.max(-I[0], Math.min(I[0], p[0])), Math.max(-I[1], Math.min(I[1], p[1])), Math.max(-I[2], Math.min(I[2], p[2]))];
+      nx = p[0] - c[0]; ny = p[1] - c[1]; nz = p[2] - c[2];
+      const L = Math.hypot(nx, ny, nz) || 1; nx /= L; ny /= L; nz /= L;
+      pos[k * 3] = c[0] + nx * r; pos[k * 3 + 1] = c[1] + ny * r; pos[k * 3 + 2] = c[2] + nz * r;
+      nor[k * 3] = nx; nor[k * 3 + 1] = ny; nor[k * 3 + 2] = nz;
+      uv[k * 2] = su[i] + H[F.u]; uv[k * 2 + 1] = sv[j] + H[F.v];
+    }
+    const start = idx.length;
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) {
+      const a = f * 16 + j * 4 + i, b = a + 1, c2 = a + 4, e = a + 5;
+      idx.push(a, b, e, a, e, c2);
+    }
+    g.addGroup(start, idx.length - start, f);
+  });
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  return g;
+}
+// passe 4 : optimisations de rendu (?perf=0 pour revenir au rendu d'avant)
+export const PERF4 = typeof location === 'undefined' || new URLSearchParams(location.search).get('perf') !== '0';
+// boîte en coordonnées locales Three (x droite, y haut, z avant), arêtes adoucies (passe 4)
 export function B(p, w, h, d, mat, x = 0, y = 0, z = 0, ry = 0) {
+  const m = mesh(bevelBoxGeo(w, h, d), mat);
+  m.position.set(x, y, z); if (ry) m.rotation.y = ry; p && p.add(m); return m;
+}
+// boîte à arêtes vives (surfaces d'architecture)
+export function Bs(p, w, h, d, mat, x = 0, y = 0, z = 0, ry = 0) {
   const m = mesh(uvBox(new THREE.BoxGeometry(w, h, d), w, h, d), mat);
   m.position.set(x, y, z); if (ry) m.rotation.y = ry; p && p.add(m); return m;
 }
@@ -24,8 +79,14 @@ export function B(p, w, h, d, mat, x = 0, y = 0, z = 0, ry = 0) {
 export function Bf(p, w, h, d, mat, x, yb, z, ry = 0) { return B(p, w, h, d, mat, x, yb + h / 2, z, ry); }
 export function R(p, w, h, d, r, mat, x = 0, y = 0, z = 0, seg = 3) {
   const g = new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2, h / 2, d / 2) * 0.999);
-  const uv = g.attributes.uv, s = Math.max(w, h, d);
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * s, uv.getY(i) * s);
+  // UV en mètres projetées selon l'axe dominant de la normale (avant : étirées selon la plus grande dimension)
+  const uv = g.attributes.uv, P = g.attributes.position, N = g.attributes.normal;
+  for (let i = 0; i < uv.count; i++) {
+    const ax = Math.abs(N.getX(i)), ay = Math.abs(N.getY(i)), az = Math.abs(N.getZ(i));
+    if (ax >= ay && ax >= az) uv.setXY(i, -Math.sign(N.getX(i)) * P.getZ(i) + d / 2, P.getY(i) + h / 2);
+    else if (ay >= az) uv.setXY(i, P.getX(i) + w / 2, -Math.sign(N.getY(i)) * P.getZ(i) + d / 2);
+    else uv.setXY(i, Math.sign(N.getZ(i)) * P.getX(i) + w / 2, P.getY(i) + h / 2);
+  }
   const m = mesh(g, mat); m.position.set(x, y, z); p && p.add(m); return m;
 }
 export function C(p, rt, rb, h, mat, x = 0, y = 0, z = 0, seg = 20, open = false) {
@@ -73,7 +134,8 @@ export function compact(group) {
   const visit = (o) => {
     for (const ch of [...o.children]) {
       if (ch.userData.keep) continue;
-      if (ch.isMesh && !ch.isInstancedMesh && !ch.isSkinnedMesh) {
+      // surfaces précalculées (uv1) et objets cliquables : jamais fusionnés
+      if (ch.isMesh && !ch.isInstancedMesh && !ch.isSkinnedMesh && !ch.geometry.attributes.uv1 && !ch.userData.interact) {
         const mats = Array.isArray(ch.material) ? ch.material : [ch.material];
         let g = ch.geometry.index ? ch.geometry.toNonIndexed() : ch.geometry.clone();
         g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, ch.matrixWorld));
@@ -83,8 +145,8 @@ export function compact(group) {
         const parts = Array.isArray(ch.material) && g.groups.length ? g.groups.map(gr => [slice(g, gr.start, gr.count), mats[gr.materialIndex]]) : [[g, mats[0]]];
         for (const [pg, mat] of parts) {
           if (!mat) continue;
-          const b = buckets.get(mat) || { list: [], cast: false };
-          pg.clearGroups(); b.list.push(pg); b.cast = b.cast || ch.castShadow; buckets.set(mat, b);
+          const b = buckets.get(mat) || { list: [], cast: false, ro: 0 };
+          pg.clearGroups(); b.list.push(pg); b.cast = b.cast || ch.castShadow; b.ro = Math.max(b.ro, ch.renderOrder); buckets.set(mat, b);
         }
         victims.push(ch);
       }
@@ -96,7 +158,7 @@ export function compact(group) {
   for (const [mat, b] of buckets) {
     const g = mergeGeometries(b.list, false);
     if (!g) continue;
-    const m = mesh(g, mat, b.cast); group.add(m);
+    const m = mesh(g, mat, b.cast); m.renderOrder = b.ro; group.add(m);
   }
   return group;
 }
@@ -119,12 +181,51 @@ function flip(g) {
 }
 
 // instanciation simple : liste de matrices -> InstancedMesh
-export function instanced(geo, mat, mats, cast = true) {
+// passe 4 : au-delà de 24 copies, découpage en tuiles de 12 m (le test de champ de vision marche tuile par tuile)
+// et chaque tuile est masquée en visite au-delà d'une distance liée à la taille de l'objet (VEG_TILES)
+export const VEG_TILES = [];
+const TILE = 12;
+function oneInst(geo, mat, mats, cast) {
   const im = new THREE.InstancedMesh(geo, mat, mats.length);
   mats.forEach((m, i) => im.setMatrixAt(i, m));
   im.castShadow = cast; im.receiveShadow = true; im.instanceMatrix.needsUpdate = true;
   im.computeBoundingSphere();
   return im;
+}
+export function instanced(geo, mat, mats, cast = true) {
+  if (!PERF4 || mats.length <= 24) return oneInst(geo, mat, mats, cast);
+  const cells = new Map(), v = new THREE.Vector3();
+  for (const m of mats) { v.setFromMatrixPosition(m); const k = Math.floor(v.x / TILE) + ',' + Math.floor(v.z / TILE); (cells.get(k) || cells.set(k, []).get(k)).push(m); }
+  if (!geo.boundingSphere) geo.computeBoundingSphere();
+  const far = Math.max(30, geo.boundingSphere.radius * 60), g = new THREE.Group();
+  for (const list of cells.values()) { const im = oneInst(geo, mat, list, cast); g.add(im); VEG_TILES.push({ im, far, c: null, r: 0 }); }
+  return g;
+}
+const _vt = new THREE.Vector3();
+// version allégée (~40 % des sommets) des petites plantes, calculée à la première utilisation
+const LO = new Map(); let simp = null;
+function loGeo(geo) {
+  if (LO.has(geo)) return LO.get(geo);
+  let lo = null;
+  const n = (geo.index ? geo.index.count : geo.attributes.position.count) / 3;
+  if (n > 60 && n < 3000) try {
+    simp = simp || new SimplifyModifier();
+    const m = mergeVertices(geo.index ? geo : geo.clone()), g = simp.modify(m, Math.floor(m.attributes.position.count * 0.6));
+    if (g.attributes.position.count > 8) { g.computeBoundingSphere(); lo = g; }
+  } catch (e) { lo = null; }
+  LO.set(geo, lo); return lo;
+}
+// appelé en visite / visite guidée (on = vrai) ou en maquette (tout visible) : tuiles lointaines masquées,
+// tuiles à plus de 8 m en version allégée (2 niveaux de détail)
+export function cullVegTiles(cam, on, k = 1) {
+  for (const t of VEG_TILES) {
+    if (!t.c) { t.im.updateWorldMatrix(true, false); t.c = t.im.boundingSphere.center.clone().applyMatrix4(t.im.matrixWorld); t.r = t.im.boundingSphere.radius; t.hi = t.im.geometry; }
+    const d = _vt.copy(t.c).distanceTo(cam) - t.r, vis = !on || d < t.far * k;
+    if (t.im.visible !== vis) t.im.visible = vis;
+    if (!vis) continue;
+    const g = on && d > 8 ? (loGeo(t.hi) || t.hi) : t.hi;
+    if (t.im.geometry !== g) t.im.geometry = g;
+  }
 }
 export function mtx(x, y, z, ry = 0, sx = 1, sy = sx, sz = sx) {
   const m = new THREE.Matrix4();
