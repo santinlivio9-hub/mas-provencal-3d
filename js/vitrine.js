@@ -8,7 +8,7 @@ const E = 1.62, SS = -2.8 + E;
 // kind : ext (dehors, vue libre) · maq (maquette, RDC sans toit) · in (intérieur, à hauteur des yeux)
 // a / b : position caméra et point visé au début et à la fin du plan ; clay : [début, fin] de la maquette blanche
 export const SHOTS = [
-  { id: 'hero', kind: 'ext', hour: 18.6, fov: 46, a: [[34, -32, 3.0], [13, 2, 2.6]], b: [[30, -28, 4.2], [13, 2, 2.4]] },
+  { id: 'hero', kind: 'ext', hour: 20.1, fov: 46, a: [[34, -32, 3.0], [13, 2, 2.6]], b: [[30, -28, 4.2], [13, 2, 2.4]] },
   { id: 'plan', kind: 'maq', hour: 14, fov: 40, clay: [1, 1], a: [[50, -30, 46], [12, -1, -1]], b: [[44, -37, 46], [12, -1, -1]] },
   { id: 'matieres', kind: 'maq', hour: 14, fov: 40, clay: [1, 0], a: [[44, -37, 46], [12, -1, -1]], b: [[36, -42, 44], [12, -1, -1]] },
   { id: 'salon', kind: 'in', hour: 17.2, fov: 60, a: [[8.7, 6.6, E], [12, 4, 1.7]], b: [[9.6, 5.9, E], [12.6, 3.6, 1.7]] },
@@ -77,7 +77,7 @@ export function createVitrine(api) {
     // cadrage : en paysage on se rapproche (le cadrage est réglé pour un téléphone en portrait)
     const S = P.S, asp = camera.aspect;
     let p = P.p;
-    if (asp > 1 && S.kind !== 'in') { const kk = Math.max(0.62, 1 / Math.sqrt(asp) * 1.05); p = lerp3(P.l, P.p, kk); }
+    if (asp > 1 && S.kind !== 'in') { const kk = 1 / Math.sqrt(16 / 9) * 1.05; p = lerp3(P.l, P.p, kk); }   // cadrage 16:9 fixe : l'image d'accueil (16:9, recadrée) correspond au premier plan sur tout écran paysage
     camera.position.set(p[0], p[2], -p[1]);
     camera.lookAt(v3.set(P.l[0], P.l[2], -P.l[1]));
     const fov = asp > 1 ? S.fov * 0.9 : S.fov;

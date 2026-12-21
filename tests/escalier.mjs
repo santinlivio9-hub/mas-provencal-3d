@@ -31,6 +31,8 @@ console.log('caméras de surveillance rendues au chargement :', feeds0);
 
 // ---------- allers-retours dans l'escalier de cave ----------
 await page.evaluate(() => { const m = __mas; m.setSpeed(2); Object.assign(m.P, { x: 10.4, y: 7.7, feet: 0, yaw: 0, pitch: 0 }); m.setMode('visit'); });
+// état d'affichage établi à la première image après le passage en visite (sinon le journal commence par un état vide)
+await page.waitForFunction(() => __mas.cullState() !== '', null, { timeout: 30000 });
 const walk = async (yaw, until) => {
   await page.evaluate(y => { __mas.P.yaw = y; __mas.P.x = 10.4; __mas.keys.f = true; }, yaw);
   await page.waitForFunction(until, null, { timeout: 30000 }).catch(() => fail('blocage dans l\'escalier'));

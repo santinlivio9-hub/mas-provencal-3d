@@ -16,10 +16,12 @@ TOKTX = os.environ.get('TOKTX', 'toktx')
 RANGE = 8.0          # éclairement Three.js max codé (au-delà : écrêté, taches de soleil « brûlées »)
 TARGET = {'day': 0.95, 'eve': 0.5}   # éclairement Three.js visé pour un mur typique (médiane de la pièce)
 ADAPT = 0.75         # part de l'écart entre pièces compensée (1 = toutes les pièces au même niveau, 0 = physique brut)
-WB = {'day': 0.9, 'eve': 0.35}
+WB = {'day': 1.0, 'eve': 0.45}      # part de la dominante moyenne neutralisée (1 = pièce neutre en moyenne)
+CHROMA = {'day': 0.45, 'eve': 0.7}  # saturation gardée texel par texel (la lumière garde une teinte, pas une couleur)
 GMAX = 3.0           # une pièce très sombre n'est pas relevée plus de 3x au-dessus du gain de référence
 os.makedirs(DST, exist_ok=True)
 meta = json.load(open(os.path.join(HERE, 'out', 'meta.json')))
+PROBE = {s: {k: v.get('probe', {}) for k, v in json.load(open(os.path.join(HERE, 'out', f'stats_{s}.json'))).items()} for s in ('day', 'eve')}
 
 def read_pfm(p):
     with open(p, 'rb') as f:
@@ -31,7 +33,7 @@ def write_pfm(p, a):
         f.write(f'PF\n{a.shape[1]} {a.shape[0]}\n-1.0\n'.encode()); f.write(np.ascontiguousarray(a, dtype='<f4').tobytes())
 
 LUM = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
-rooms, data = {}, {}
+rooms, data, probes = {}, {}, {}
 tmp = tempfile.mkdtemp()
 # 1) débruitage + médiane de chaque pièce (texels utilisés seulement)
 for r in meta['rooms']:
@@ -39,14 +41,20 @@ for r in meta['rooms']:
     if not all(os.path.exists(os.path.join(RAW, f'{rid}_{s}.pfm')) for s in ('day', 'eve')): continue
     for s in ('day', 'eve'):
         src, den = os.path.join(RAW, f'{rid}_{s}.pfm'), os.path.join(tmp, f'{rid}_{s}.pfm')
-        subprocess.run([OIDN, '--hdr', src, '-o', den], check=True, capture_output=True)
+        subprocess.run([OIDN, '-f', 'RTLightmap', '--hdr', src, '-o', den], check=True, capture_output=True)
         a = np.maximum(read_pfm(den), 0)
         used = read_pfm(src).sum(axis=2) > 0
         # balance des blancs (comme un appareil photo) : le rebond du parquet teinte tout en saumon ;
         # on neutralise la dominante moyenne de la pièce, fortement le jour, peu le soir (lumière chaude des lampes)
+        wb = np.ones(3, dtype=np.float32)
         if used.any():
             mean = a[used].mean(axis=0) + 1e-6
-            a = a * (float(mean @ LUM) / mean) ** WB[s]
+            wb = ((float(mean @ LUM) / mean) ** WB[s]).astype(np.float32)
+        def tone(x):            # balance des blancs puis désaturation partielle (texel par texel)
+            x = x * wb; L = (x @ LUM)[..., None]
+            return np.maximum(L + (x - L) * CHROMA[s], 0)
+        a = tone(a)
+        probes.setdefault(rid, {})[s] = {k: tone(np.array(v, dtype=np.float32)).tolist() for k, v in PROBE[s].get(rid, {}).items()}
         lum = (a @ LUM)[used]
         data[rid, s] = (a, float(np.median(lum)) if lum.size else 1e-4)
     rooms[rid] = {}
@@ -73,13 +81,15 @@ for rid, e in rooms.items():
         enc = np.sqrt(np.clip(q / RANGE, 0, 1))[::-1]          # PFM : bas -> haut ; PNG : haut -> bas
         Image.fromarray(np.round(enc * 255).astype(np.uint8), 'RGB').save(png)
         out = os.path.join(DST, f'{rid}_{s}.ktx2')
+        # sans mipmaps : en se réduisant, une mipmap mélange les îlots voisins (sol, murs, plafond) -> bavures de loin
         subprocess.run([TOKTX, '--t2', '--encode', 'uastc', '--uastc_quality', '2', '--uastc_rdo_l', '2', '--zcmp', '19',
-                        '--genmipmap', '--assign_oetf', 'linear', '--target_type', 'RGB', out, png], check=True)
-        e[s] = f'{rid}_{s}.ktx2'; e[s + 'Gain'] = round(gains[rid, s], 2); e[s + 'Med'] = round(np.pi * med * gains[rid, s], 3)
+                        '--assign_oetf', 'linear', '--target_type', 'RGB', out, png], check=True)
+        e[s] = f'{rid}_{s}.ktx2'
+        e[s + 'Probe'] = {k: [round(float(np.pi * c * gains[rid, s]), 4) for c in v] for k, v in probes.get(rid, {}).get(s, {}).items()}; e[s + 'Gain'] = round(gains[rid, s], 2); e[s + 'Med'] = round(np.pi * med * gains[rid, s], 3)
         print(f'{rid} {s} : médiane {med:.4f}, gain {gains[rid, s]:.0f}, mur typique {e[s + "Med"]:.2f}, {os.path.getsize(out) / 1024:.0f} Ko', flush=True)
 
 total = sum(os.path.getsize(os.path.join(DST, f)) for f in os.listdir(DST) if f.endswith('.ktx2'))
 man = {'version': 1, 'range': RANGE, 'gain': 1, 'bytes': total,
-       'rooms': {k: {'day': v['day'], 'eve': v['eve'], 'gain': [v['dayGain'], v['eveGain']], 'typ': [v['dayMed'], v['eveMed']]} for k, v in rooms.items()}}
+       'rooms': {k: {'day': v['day'], 'eve': v['eve'], 'gain': [v['dayGain'], v['eveGain']], 'typ': [v['dayMed'], v['eveMed']], 'probe': [v['dayProbe'], v['eveProbe']]} for k, v in rooms.items()}}
 json.dump(man, open(os.path.join(DST, 'manifest.json'), 'w'), indent=1)
 print(f'{len(rooms)} pièces, total {total / 1048576:.1f} Mo')

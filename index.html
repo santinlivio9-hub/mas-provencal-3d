@@ -5,201 +5,88 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Mas provençal 3D</title>
 <meta name="claude:search" content="Maquette 3D interactive d'un grand mas provençal en pierre blonde avec jardin, piscine, terrasse sous pergola et paysage de collines. On tourne autour de la maison, on retire le toit, on affiche chaque niveau, on visite l'intérieur à la première personne ou on suit une visite guidée filmée, et un curseur fait passer du jour au soir. Rendu réaliste dans le navigateur, façon configurateur ou visite virtuelle d'architecte.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/@fontsource/inter@5/400.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/@fontsource/inter@5/500.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/@fontsource/inter@5/600.css" rel="stylesheet">
 <link href="https://cdn.jsdelivr.net/npm/@fontsource/cormorant-garamond@5/500.css" rel="stylesheet">
 <link href="https://cdn.jsdelivr.net/npm/@fontsource/cormorant-garamond@5/500-italic.css" rel="stylesheet">
-<style>
-:root{color-scheme:light;--ink:#1e1d1b;--mute:#6b665e;--panel:rgba(255,255,255,.92);--line:rgba(30,29,27,.14);--acc:#2f5f8a}
-*{box-sizing:border-box;min-width:0}
-[hidden]{display:none!important}
-html,body{margin:0;height:100%;overflow:hidden;background:#cfd9e2;color:var(--ink);font:15px/1.4 Inter,system-ui,-apple-system,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-button,select,input{font:inherit;color:inherit}
-button{cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:10px;min-height:44px;padding:0 14px}
-button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-button.on,button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
-#view{position:fixed;inset:0}
-#view canvas{display:block;width:100%;height:100%;touch-action:none}
-/* grain et vignettage « photo » (CSS : gratuit pour le GPU) */
-#film{position:fixed;inset:0;pointer-events:none;z-index:1;background:radial-gradient(ellipse 75% 70% at 50% 48%,rgba(0,0,0,0) 58%,rgba(24,18,12,.26) 100%)}
-#film::after{content:'';position:absolute;inset:-60px;background-image:var(--grain);opacity:.05;mix-blend-mode:overlay;animation:grain .6s steps(4) infinite}
-@keyframes grain{0%{transform:translate(0,0)}25%{transform:translate(-23px,17px)}50%{transform:translate(19px,-29px)}75%{transform:translate(-11px,-7px)}}
-@media (prefers-reduced-motion:reduce){#film::after{animation:none}}
-body.vit #film{opacity:.6}
-</style>
+<link rel="preload" as="image" href="assets/ui/loading-portrait.webp" media="(orientation: portrait)">
+<link rel="preload" as="image" href="assets/ui/loading-landscape.webp" media="(orientation: landscape)">
+<link href="css/ui.css" rel="stylesheet">
 </head>
 <body>
 <div id="view"></div>
 <div id="film" aria-hidden="true"></div>
 
-<style>
-#loading{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:linear-gradient(180deg,#e8d9c0,#d7c3a2 60%,#b9a27c);transition:opacity .6s}
-#loading.done{opacity:0;pointer-events:none}
-#loading .box{width:min(420px,86vw);text-align:left}
-#loading h1{font-size:clamp(32px,7vw,48px);line-height:1.05;margin:0 0 8px;font-weight:600;letter-spacing:-.01em}
-#loading p{margin:0 0 22px;color:#4a4339}
-.track{height:6px;background:rgba(0,0,0,.12);border-radius:6px;overflow:hidden}
-#bar{height:100%;width:2%;background:#1e1d1b;transition:width .3s}
-#loadMsg{margin-top:10px;font-size:14px;color:#4a4339}
-</style>
-<div id="loading"><div class="box"><h1>Mas provençal</h1><p>Maison sur mesure en pierre blonde, jardin et piscine, au pied des Alpilles. Premier chargement : environ 20 secondes.</p><div class="track"><div id="bar"></div></div><div id="loadMsg">Préparation…</div></div></div>
+<div id="loading" role="progressbar" aria-label="Chargement de la maquette" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+  <picture>
+    <source media="(orientation: portrait)" srcset="assets/ui/loading-portrait.webp">
+    <img src="assets/ui/loading-landscape.webp" alt="" onload="this.classList.add('ok')">
+  </picture>
+  <div class="ld">
+    <p class="kick">Alpilles · Provence</p>
+    <h1>Mas <em>provençal</em></h1>
+    <p class="sub">Maison de pierre blonde, jardin et piscine, à visiter en 3D.</p>
+    <div class="ld-track"><i id="bar"></i></div>
+    <div class="ld-meta"><span id="loadMsg">Préparation…</span><span id="loadPct">0 %</span></div>
+  </div>
+</div>
 
-<style>
-.top{position:fixed;left:0;right:0;top:0;z-index:10;display:flex;gap:8px;align-items:center;padding:max(10px,env(safe-area-inset-top)) 10px 10px;pointer-events:none;flex-wrap:wrap}
-.top>*{pointer-events:auto}
-.title{font-weight:600;font-size:16px;background:var(--panel);border-radius:10px;padding:0 12px;min-height:44px;display:flex;align-items:center;backdrop-filter:blur(8px)}
-.seg{display:flex;background:var(--panel);border-radius:12px;padding:3px;gap:2px;backdrop-filter:blur(8px)}
-.seg button{border:0;background:transparent;min-height:38px;padding:0 10px;border-radius:9px;font-size:14px}
-.seg button.on{background:var(--ink);color:#fff}
-#roofBtn{background:var(--panel);backdrop-filter:blur(8px);font-size:14px}
-body.visit .seg,body.visit #roofBtn{display:none}
-</style>
 <div class="top">
-  <div class="title">Mas provençal</div>
-  <div class="seg" role="group" aria-label="Niveaux">
+  <div class="brand glass">Mas provençal</div>
+  <div class="seg glass" role="group" aria-label="Niveaux">
     <button data-lv="all" class="on">Tout</button><button data-lv="et">Étage</button><button data-lv="rdc">RDC</button><button data-lv="ss">Sous-sol</button>
   </div>
-  <button id="roofBtn" aria-pressed="false">Retirer le toit</button>
+  <button id="roofBtn" class="iconbtn glass" aria-pressed="false" aria-label="Retirer le toit" title="Retirer le toit"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .71-1.53l7-6a2 2 0 0 1 2.58 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
 </div>
 
-<style>
-.dock{position:fixed;left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom));z-index:10;display:flex;gap:6px;background:var(--panel);padding:6px;border-radius:14px;backdrop-filter:blur(10px);box-shadow:0 6px 24px rgba(0,0,0,.18);max-width:calc(100vw - 16px);overflow-x:auto}
-.dock button{border:0;font-size:14px;white-space:nowrap;padding:0 12px}
-#modeBtn{background:var(--acc);color:#fff}
-body.visit .dock{bottom:max(12px,env(safe-area-inset-bottom))}
-.sheet{position:fixed;z-index:20;left:50%;transform:translateX(-50%);bottom:calc(max(12px,env(safe-area-inset-bottom)) + 66px);width:min(560px,calc(100vw - 16px));max-height:min(62vh,560px);overflow:auto;background:#fff;border-radius:16px;padding:16px;box-shadow:0 10px 40px rgba(0,0,0,.25);-webkit-user-select:auto;user-select:auto}
-.sheet h2{font-size:18px;margin:0 0 10px;display:flex;justify-content:space-between;align-items:center}
-.sheet h3{font-size:13px;margin:14px 0 8px;color:var(--mute);font-weight:500}
-.close{min-height:36px;padding:0 10px;font-size:14px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
-.grid button{text-align:left;font-size:14px}
-.row{margin:12px 0}
-.row label{display:block;font-size:13px;color:var(--mute);margin-bottom:6px}
-select{width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:#fff;font-size:16px}
-.sws{display:flex;flex-wrap:wrap;gap:6px}
-.sw{width:44px;height:44px;padding:0;border-radius:50%;background:var(--c);border:2px solid #fff;box-shadow:0 0 0 1px var(--line)}
-.sw span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-.sw.on{background:var(--c);border-color:#fff;box-shadow:0 0 0 3px var(--ink)}
-input[type=range]{width:100%;height:44px;accent-color:var(--ink)}
-.hours{display:flex;gap:6px;flex-wrap:wrap}
-.hint{font-size:13px;color:var(--mute);margin:8px 0 0}
-</style>
-<div class="dock">
-  <button id="modeBtn" aria-pressed="false">Visiter</button>
-  <button data-sheet="shRooms">Pièces</button>
-  <button data-sheet="shTime">Heure</button>
-  <button id="tourBtn">Visite guidée</button>
-  <button id="introBtn">Présentation</button>
-</div>
+<nav class="dock glass" aria-label="Outils">
+  <button id="modeBtn" class="db" aria-pressed="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"/><path d="M16 17h4"/><path d="M4 13h4"/></svg><span>Visiter</span></button>
+  <button class="db" data-sheet="shRooms" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="14" rx="1.5"/><rect width="7" height="7" x="3" y="14" rx="1.5"/></svg><span>Pièces</span></button>
+  <button id="tourBtn" class="pri"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5Z"/></svg><span>Visite guidée</span></button>
+  <button class="db" data-sheet="shTime" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg><span>Heure</span></button>
+  <button class="db" data-sheet="shSet" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4h-7"/><path d="M10 4H3"/><path d="M21 12h-9"/><path d="M8 12H3"/><path d="M21 20h-5"/><path d="M12 20H3"/><path d="M14 2v4"/><path d="M8 10v4"/><path d="M16 18v4"/></svg><span>Réglages</span></button>
+</nav>
 
-<section class="sheet" id="shRooms" hidden>
-  <h2>Aller dans une pièce <button class="close">Fermer</button></h2>
-  <div id="roomList"></div>
-  <p class="hint">En visite : joystick ou ZQSD pour avancer, glisser pour regarder, toucher le sol pour y aller, toucher une porte, une baie, la bouteille dorée de la cave ou une cible pour l'actionner. Bouton rond ou touches 1, 2, 3 : vitesse ×0,5, ×1, ×2.</p>
+<div class="scrim" id="scrim"></div>
+<section class="sheet" id="shRooms" role="dialog" aria-label="Pièces" hidden>
+  <header class="sh-head"><span class="grab" aria-hidden="true"></span><h2>Pièces <button class="close" aria-label="Fermer"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></h2></header>
+  <div class="sh-body">
+    <div id="roomList"></div>
+    <p class="hint">En visite : joystick ou ZQSD pour avancer, glisser pour regarder, toucher le sol pour y aller, toucher une porte, une baie, la bouteille dorée de la cave ou une cible pour l'actionner. Bouton rond ou touches 1, 2, 3 : vitesse ×0,5, ×1, ×2.</p>
+  </div>
 </section>
 
-<section class="sheet" id="shTime" hidden>
-  <h2>Heure de la journée <span id="hourVal">17 h 30</span> <button class="close">Fermer</button></h2>
-  <input type="range" id="hour" min="6.5" max="22.5" step="0.05" aria-label="Heure">
-  <div class="hours"><button data-h="8">Matin</button><button data-h="13">Midi</button><button data-h="17.5">Fin d'après-midi</button><button data-h="20.4">Coucher du soleil</button><button data-h="21.8">Soirée</button></div>
-  <p class="hint">Le soir, lampes, guirlandes de la pergola et spots de la piscine s'allument.</p>
-  <h3>Qualité d'affichage</h3>
-  <div class="hours"><button data-q="haute">Haute (ombres de contact)</button><button data-q="standard">Standard (plus fluide)</button></div>
-  <h3>Visite</h3>
-  <div class="hours"><button id="bobBtn" aria-pressed="true">Balancement de marche : activé</button></div>
-  <div id="resetRow" hidden><h3>Décoration</h3><p class="hint">Des couleurs ou meubles modifiés avec une ancienne version sont encore appliqués.</p><button id="resetBtn">Revenir à la décoration d’origine</button></div>
+<section class="sheet" id="shTime" role="dialog" aria-label="Heure de la journée" hidden>
+  <header class="sh-head"><span class="grab" aria-hidden="true"></span><h2>Heure <small id="hourVal">17 h 30</small><button class="close" aria-label="Fermer"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></h2></header>
+  <div class="sh-body">
+    <div class="range"><input type="range" id="hour" min="6.5" max="22.5" step="0.05" aria-label="Heure"><div class="ticks" aria-hidden="true"><span>6 h</span><span>10 h</span><span>14 h</span><span>18 h</span><span>22 h</span></div></div>
+    <h3>Moments</h3>
+    <div class="chips"><button class="chip" data-h="8">Matin</button><button class="chip" data-h="13">Midi</button><button class="chip" data-h="17.5">Fin d'après-midi</button><button class="chip" data-h="20.4">Coucher du soleil</button><button class="chip" data-h="21.8">Soirée</button></div>
+    <p class="hint">Le soir, lampes, guirlandes de la pergola et spots de la piscine s'allument.</p>
+  </div>
 </section>
 
+<section class="sheet" id="shSet" role="dialog" aria-label="Réglages" hidden>
+  <header class="sh-head"><span class="grab" aria-hidden="true"></span><h2>Réglages <button class="close" aria-label="Fermer"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></h2></header>
+  <div class="sh-body">
+    <h3>Qualité d'affichage</h3>
+    <div class="chips"><button class="chip" data-q="haute">Haute</button><button class="chip" data-q="standard">Standard, plus fluide</button></div>
+    <h3>Visite</h3>
+    <div class="opt"><span>Balancement de marche<small>Léger mouvement de tête en marchant</small></span><button id="bobBtn" class="sw2" aria-pressed="true" aria-label="Balancement de marche"></button></div>
+    <div class="opt"><span>Présentation<small>L'intro du mas, plan par plan</small></span><button id="introBtn" class="btn ghost"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18"/><path d="M3 7.5h4"/><path d="M3 12h18"/><path d="M3 16.5h4"/><path d="M17 3v18"/><path d="M17 7.5h4"/><path d="M17 16.5h4"/></svg>Revoir</button></div>
+    <div id="resetRow" hidden><h3>Décoration</h3><p class="hint">Des couleurs ou meubles modifiés avec une ancienne version sont encore appliqués.</p><button id="resetBtn" class="btn ghost">Revenir à la décoration d’origine</button></div>
+  </div>
+</section>
 
-<style>
-#joy{position:fixed;z-index:12;left:max(18px,env(safe-area-inset-left));bottom:calc(max(12px,env(safe-area-inset-bottom)) + 72px);width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.28);border:2px solid rgba(255,255,255,.75);display:none;touch-action:none;backdrop-filter:blur(4px)}
-#knob{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.92);box-shadow:0 2px 8px rgba(0,0,0,.25)}
-body.visit #joy{display:block}
-#spdBtn{position:fixed;z-index:12;left:calc(max(18px,env(safe-area-inset-left)) + 132px);bottom:calc(max(12px,env(safe-area-inset-bottom)) + 105px);width:54px;height:54px;min-height:54px;padding:0;border-radius:50%;background:rgba(255,255,255,.88);border:2px solid rgba(255,255,255,.95);box-shadow:0 2px 8px rgba(0,0,0,.25);font-weight:600;font-size:15px;display:none;touch-action:manipulation}
-body.visit #spdBtn{display:block}
-#mini{position:fixed;z-index:11;right:10px;top:max(10px,env(safe-area-inset-top));width:150px;height:110px;border-radius:12px;background:rgba(255,255,255,.75);display:none;backdrop-filter:blur(6px)}
-body.visit #mini{display:block}
-#toast{position:fixed;z-index:30;left:50%;top:calc(max(10px,env(safe-area-inset-top)) + 58px);transform:translate(-50%,-8px);background:rgba(30,29,27,.86);color:#fff;padding:8px 14px;border-radius:20px;font-size:14px;opacity:0;transition:.25s;pointer-events:none;white-space:nowrap}
-#toast.show{opacity:1;transform:translate(-50%,0)}
-.cross{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:rgba(255,255,255,.85);box-shadow:0 0 0 1px rgba(0,0,0,.35);z-index:9;display:none;pointer-events:none}
-body.visit .cross{display:block}
-#mdl{position:fixed;z-index:9;left:50%;transform:translateX(-50%);bottom:calc(max(12px,env(safe-area-inset-bottom)) + 66px);background:rgba(30,29,27,.72);color:#fff;font-size:13px;padding:5px 12px;border-radius:14px;pointer-events:none}
-</style>
 <div id="joy" aria-label="Joystick de déplacement"><div id="knob"></div></div>
-<button id="spdBtn" aria-label="Vitesse de marche">×1</button>
-<canvas id="mini" aria-label="Mini-plan"></canvas>
-<canvas id="tmap" aria-hidden="true"></canvas>
+<button id="spdBtn" class="glass" aria-label="Vitesse de marche">×1</button>
+<canvas id="mini" class="glass" aria-label="Mini-plan"></canvas>
+<canvas id="tmap" class="glass" aria-hidden="true"></canvas>
 <div class="cross"></div>
 <div id="toast" role="status"></div>
 <div id="mdl" hidden>Modèles 3D</div>
-<style>
-#lost{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:#e8d9c0;color:#2b2722;font-size:18px}
-#fade{position:fixed;inset:0;z-index:40;background:#000;opacity:0;pointer-events:none}
-#tourBar{position:fixed;z-index:31;left:50%;transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom));display:none;flex-direction:column;align-items:center;gap:10px;width:min(560px,calc(100vw - 24px));pointer-events:none}
-body.tour #tourBar{display:flex}
-#tourCap{color:#fff;font-size:16px;font-weight:500;letter-spacing:.01em;text-shadow:0 1px 3px rgba(0,0,0,.6),0 0 14px rgba(0,0,0,.35);opacity:0;transition:opacity .8s;text-align:center;min-height:22px}
-#tourCap.show{opacity:1}
-#tourCap .cnt{font-size:12px;font-weight:400;opacity:.7;margin-left:6px;letter-spacing:.04em;font-variant-numeric:tabular-nums}
-#tourBar .tb{display:flex;gap:8px;pointer-events:auto;opacity:.55;transition:opacity .3s}
-body.tour-paused #tourBar .tb,#tourBar .tb:hover{opacity:1}
-#tourBar .tb button{background:rgba(30,29,27,.62);color:#fff;border-color:rgba(255,255,255,.25);backdrop-filter:blur(6px);min-height:40px;font-size:14px}
-#tourProg{width:100%;height:2px;background:rgba(255,255,255,.25);border-radius:2px;overflow:hidden}
-#tourProg i{display:block;height:100%;width:0;background:rgba(255,255,255,.85)}
-#tmap{position:fixed;z-index:31;left:max(10px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));width:150px;height:80px;border-radius:10px;background:rgba(245,243,239,.42);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:none;pointer-events:none;opacity:.92}
-body.tour #tmap{display:block}
-body.cinema #tmap{display:none!important}
-body.tour .dock,body.tour .top,body.tour #joy,body.tour #spdBtn,body.tour #mini,body.tour .cross,body.tour #mdl,body.tour .sheet{display:none!important}
-body.cinema .dock,body.cinema .top,body.cinema #joy,body.cinema #spdBtn,body.cinema #mini,body.cinema .cross,body.cinema #mdl,body.cinema .sheet,body.cinema #toast,body.cinema #tourBar,body.cinema #stats{display:none!important}
-</style>
 
-<style>
-/* ---------- intro vitrine ---------- */
-#vit{position:fixed;inset:0;z-index:35;opacity:0;transition:opacity .6s}
-#vit.show{opacity:1}
-#vFade{position:fixed;inset:0;background:#eeebe6;opacity:0;pointer-events:none;z-index:0}
-#vScroll{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;scroll-snap-type:y mandatory;-webkit-overflow-scrolling:touch;touch-action:pan-y;scrollbar-width:none;z-index:1;-webkit-user-select:auto;user-select:auto}
-#vScroll::-webkit-scrollbar{display:none}
-.vs{position:relative;height:100vh;height:100lvh;scroll-snap-align:start;scroll-snap-stop:always;display:flex;flex-direction:column;justify-content:flex-end;padding:0 20px calc(max(22px,env(safe-area-inset-bottom)) + 18px)}
-.vbar{position:fixed;z-index:3;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:center;padding:max(14px,env(safe-area-inset-top)) 18px 10px;color:#fff;pointer-events:none}
-.vbar>*{pointer-events:auto}
-.vlogo{font:500 20px/1 'Cormorant Garamond',Georgia,serif;letter-spacing:.02em;text-shadow:0 1px 12px rgba(0,0,0,.25)}
-#vSkip{min-height:36px;padding:0 14px;border-radius:18px;border:1px solid rgba(255,255,255,.55);background:rgba(255,255,255,.18);color:#fff;font-size:13px;letter-spacing:.02em;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
-body.vit-light .vbar{color:#2a2620}
-body.vit-light #vSkip{color:#2a2620;border-color:rgba(42,38,32,.25);background:rgba(255,255,255,.5)}
-body.vit-light .vlogo{text-shadow:none}
-/* page d'ouverture */
-.hero{justify-content:space-between;padding-top:calc(max(14px,env(safe-area-inset-top)) + 70px);color:#fff}
-.hero::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(20,16,12,.32),rgba(20,16,12,0) 34%,rgba(20,16,12,0) 52%,rgba(20,16,12,.5));pointer-events:none}
-.hero>*{position:relative}
-.kick{font-size:11px;letter-spacing:.22em;text-transform:uppercase;margin:0 0 10px;opacity:.9}
-.hero h1{font:500 clamp(64px,19vw,148px)/.86 'Cormorant Garamond',Georgia,serif;margin:0;letter-spacing:-.02em}
-.hero h1 em{font-style:italic;font-weight:500}
-.lede{font-size:16px;line-height:1.45;max-width:30ch;margin:16px 0 0;opacity:.95}
-.figs{display:grid;grid-template-columns:repeat(4,auto);gap:6px 18px;margin:0 0 18px;padding:14px 0 0;border-top:1px solid rgba(255,255,255,.4);max-width:520px}
-.figs div{display:flex;flex-direction:column}
-.figs dt{font-size:10px;letter-spacing:.16em;text-transform:uppercase;opacity:.8;order:2;margin-top:3px}
-.figs dd{margin:0;font:500 26px/1 'Cormorant Garamond',Georgia,serif}
-.cue{font-size:12px;letter-spacing:.14em;text-transform:uppercase;opacity:.85;display:flex;align-items:center;gap:10px}
-.cue::after{content:"";width:1px;height:28px;background:currentColor;animation:cue 1.8s ease-in-out infinite;transform-origin:top}
-@keyframes cue{0%{transform:scaleY(0)}50%{transform:scaleY(1)}100%{transform:scaleY(0);transform-origin:bottom}}
-@media (max-width:420px){.figs{grid-template-columns:repeat(2,auto)}}
-/* cartes en verre dépoli */
-.card{width:min(330px,100%);padding:18px 20px 20px;border-radius:16px;background:rgba(255,255,255,.58);border:1px solid rgba(255,255,255,.7);box-shadow:0 10px 40px rgba(40,30,20,.12);backdrop-filter:blur(20px) saturate(1.15);-webkit-backdrop-filter:blur(20px) saturate(1.15);color:#26221d;opacity:0;transform:translateY(14px);transition:opacity .7s,transform .7s}
-.vs.in .card{opacity:1;transform:none}
-.card .n{font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:#7a6f61;margin:0 0 8px}
-.card h2{font:500 30px/1.02 'Cormorant Garamond',Georgia,serif;margin:0 0 8px;letter-spacing:-.005em}
-.card p{font-size:14px;line-height:1.5;margin:0;color:#3d372f}
-.vs.right{align-items:flex-end}
-.vs.vtop{justify-content:flex-start;padding-top:calc(max(14px,env(safe-area-inset-top)) + 64px)}
-/* fin */
-.fin .card{width:min(360px,100%)}
-.acts{display:flex;flex-direction:column;gap:8px;margin-top:16px}
-.acts button{min-height:48px;border-radius:12px;font-size:15px;border:1px solid rgba(38,34,29,.18);background:rgba(255,255,255,.7)}
-.acts button.pri{background:#26221d;color:#fff;border-color:#26221d}
-body.vit .dock,body.vit .top,body.vit #joy,body.vit #spdBtn,body.vit #mini,body.vit .cross,body.vit #mdl,body.vit .sheet,body.vit #toast,body.vit #tourBar{display:none!important}
-@media (prefers-reduced-motion:reduce){.card{transform:none}}
-</style>
 <div id="vit" hidden>
   <div id="vFade"></div>
   <div class="vbar"><span class="vlogo">Mas provençal</span><button id="vSkip">Passer l’intro</button></div>
@@ -221,8 +108,19 @@ body.vit .dock,body.vit .top,body.vit #joy,body.vit #spdBtn,body.vit #mini,body.
   </div>
 </div>
 <div id="fade"></div>
-<div id="stats" hidden style="position:fixed;z-index:45;left:8px;top:max(64px,calc(env(safe-area-inset-top) + 58px));background:rgba(0,0,0,.66);color:#9f9;font:12px/1.3 ui-monospace,Menlo,monospace;padding:4px 8px;border-radius:6px;pointer-events:none"></div>
-<div id="tourBar"><div id="tourCap" aria-live="polite"></div><div class="tb"><button id="tourPause">Pause</button><button id="tourAgain" hidden>Revoir</button><button id="tourQuit">Quitter</button></div><div id="tourProg"><i></i></div></div>
+<div id="stats" hidden></div>
+<div id="tourBar">
+  <div class="tb-row">
+    <div id="tourCap" aria-live="polite"></div>
+    <div class="tb">
+      <button id="tourPause" class="pill" aria-label="Pause"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></svg><span class="lb">Pause</span></button>
+      <button id="tourAgain" class="pill" hidden aria-label="Revoir"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg><span class="lb">Revoir</span></button>
+      <button id="tourSkip" class="pill" aria-label="Passer à la pièce suivante"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5v15l10-7.5z"/><path d="M19 5v14"/></svg><span class="lb">Passer</span></button>
+      <button id="tourQuit" class="pill" aria-label="Quitter la visite"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg><span class="lb">Quitter</span></button>
+    </div>
+  </div>
+  <div id="tourProg"><i></i></div>
+</div>
 
 <script type="importmap">
 { "imports": {

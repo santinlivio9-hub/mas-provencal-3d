@@ -18,7 +18,8 @@ python3 -m http.server 8000
 En ligne : https://santinlivio9-hub.github.io/mas-provencal-3d/
 
 ## Fonctionnalités
-- **Intro « vitrine »** (au chargement, rejouable par le bouton « Présentation ») : page de présentation façon plaquette d'architecte, pilotée par le défilement. Ouverture sur le mas au soir (titre, surface, chambres, niveaux, piscine), puis la maquette en plâtre blanc vue de dessus, qui prend ses vraies matières en défilant, puis salon, cuisine, terrasse, piscine, suite parentale et cave, chaque plan avec une carte en verre dépoli. Fondus clairs entre les plans. À la fin : « Visiter librement », « Visite guidée » ou « Vue maquette » ; « Passer l'intro » à tout moment.
+- **Interface** (passe 4) : style studio d'architecture, système de design dans `css/ui.css` (encre `#1d1b18`, blanc cassé `#f7f4ee`, pierre `#d9cbb4`, accent unique olive `#6f7a4f` ; titres Cormorant Garamond, texte Inter ; rayons 14 px / pilules ; grille de 4 px ; transitions 200–300 ms, courbe `cubic-bezier(.2,.8,.2,1)`, coupées par « Réduire les animations »). Écran de chargement sur une image fixe du mas au coucher du soleil (lent zoom avant), barre de progression fine calculée sur les octets réellement reçus (textures, panorama, lightmaps) et étape en cours, fondu de 0,8 s vers la 3D au même cadrage. Barre d'outils flottante en verre dépoli (icônes SVG en ligne, style Lucide, libellés, « Visite guidée » en bouton principal, zones tactiles ≥ 44 px, léger enfoncement et vibration courte à l'appui là où c'est possible). Panneaux Pièces (vignettes par niveau), Heure et Réglages en feuilles qui montent du bas, à fermer en glissant vers le bas. Visite guidée : nom de la pièce en bas à gauche, boutons Pause / Passer / Quitter en pilules, fine barre de progression, mini-plan en verre.
+- **Intro « vitrine »** (au chargement, rejouable dans Réglages › Présentation) : page de présentation façon plaquette d'architecte, pilotée par le défilement. Ouverture sur le mas au soir (titre, surface, chambres, niveaux, piscine), puis la maquette en plâtre blanc vue de dessus, qui prend ses vraies matières en défilant, puis salon, cuisine, terrasse, piscine, suite parentale et cave, chaque plan avec une carte en verre dépoli. Fondus clairs entre les plans. À la fin : « Visiter librement », « Visite guidée » ou « Vue maquette » ; « Passer l'intro » à tout moment.
 - **Vue maquette / Visiter** : orbite autour du mas, ou visite à hauteur d'yeux (joystick ou ZQSD/flèches, glisser pour regarder).
 - **Déplacements** : inertie douce, balancement de marche désactivable (réglages), vitesse ×0,5 / ×1 / ×2 (bouton rond ou touches 1-2-3), tap sur le sol = marcher jusqu'au point (anneau de destination).
 - **Pièces** : téléportation dans chaque pièce, mini-plan.
@@ -105,6 +106,18 @@ Poids des lightmaps : **14,9 Mo** pour 28 pièces × 2 jeux (jour, soir), sous l
 - profondeur de champ : seulement pendant la visite guidée en qualité haute (normalement absente sur iPhone) ;
 - voilages et verre : pas de scintillement en bougeant.
 
+## Images de l'interface
+
+L'image d'accueil (`assets/ui/loading-*.webp`, premier plan de l'intro, ~145 Ko), les vignettes des pièces (`assets/ui/rooms/*.webp`, 320 × 200) et les octets attendus au chargement (`assets/ui/preload.json`) sont générés depuis la scène :
+
+```bash
+python3 -m http.server 8000 &          # le site servi en local
+node tools/ui/shots.mjs http://localhost:8000/ all     # ou preload | loading | rooms (~25 min sans GPU)
+python3 tools/ui/webp.py                # PNG -> WebP (Pillow)
+```
+
+À refaire après un changement de cadrage de l'intro, des pièces ou des textures/lightmaps (sinon la barre de progression reste juste à quelques pour cent près).
+
 ## Test de stabilité
 `tests/escalier.mjs` (Playwright) : 10 allers-retours dans l'escalier de cave, jonction des deux escaliers, 3 visites guidées accélérées ; vérifie l'absence d'erreur console, de perte du contexte WebGL, de position invalide, d'oscillation de l'affichage, et qu'aucune caméra de surveillance n'est rendue dans l'escalier ou en visite guidée.
 
@@ -115,8 +128,8 @@ cd tests && npm install && npm run escalier
 ```
 
 ## Structure
-- `index.html` : interface
-- `js/main.js` : rendu, navigation, interface · `vitrine.js` : intro vitrine · `look.js` : maquette blanche et couleurs calmées · `tour.js` : visite guidée · `lightmap.js` : éclairage précalculé (lightmaps Blender) · `bakeexport.js` : export pour le précalcul · `veg.js` : cyprès, lavande, herbe · `ktx.js` : chargeur KTX2 · `house.js` : murs, toits, escaliers · `furn.js` : mobilier · `site.js` : jardin et paysage · `tex.js` : textures et matériaux · `models.js` : chargement des modèles 3D · `geo.js` : utilitaires
+- `index.html` : interface · `css/ui.css` : système de design
+- `js/main.js` : rendu, navigation, interface · `vitrine.js` : intro vitrine · `ui.js` : panneaux, retour tactile, progression du chargement · `look.js` : maquette blanche et couleurs calmées · `tour.js` : visite guidée · `lightmap.js` : éclairage précalculé (lightmaps Blender) · `bakeexport.js` : export pour le précalcul · `veg.js` : cyprès, lavande, herbe · `ktx.js` : chargeur KTX2 · `house.js` : murs, toits, escaliers · `furn.js` : mobilier · `site.js` : jardin et paysage · `tex.js` : textures et matériaux · `models.js` : chargement des modèles 3D · `geo.js` : utilitaires
 - `assets/tex` : textures PBR (KTX2 + WebP) · `assets/hdr` : panorama d'éclairage · `assets/models` : modèles GLB (meshopt ; versions KTX2 dans `ktx2/`) · `assets/lightmaps` : éclairage précalculé (KTX2) · `tools/` : scripts de conversion et de précalcul (`tools/bake/`) · `docs/avant-apres` : captures avant / après
 
 Three.js 0.160 et la police Cormorant Garamond (@fontsource) sont chargés depuis cdn.jsdelivr.net (voir `index.html`).

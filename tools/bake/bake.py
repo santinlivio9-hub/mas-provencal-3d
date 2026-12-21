@@ -122,6 +122,30 @@ def dilate(a, mask, n):
         grow = (m == 0) & (cnt > 0)
         a[grow] = acc[grow] / cnt[grow][:, None]; m[grow] = 1
     return a
+def probe(obs, a, S):
+    # sonde de lumière : éclairement moyen (pondéré par la surface) de chaque famille de surfaces de la pièce
+    # (sol = lumière venant du haut, plafond = du bas, murs = de la direction opposée à leur face)
+    acc = {}
+    for ob in obs:
+        kind = ob.name.split('|')[2]; me = ob.data; uvl = me.uv_layers[0].data
+        M = ob.matrix_world
+        for poly in me.polygons:
+            if len(poly.loop_indices) != 3: continue
+            P = [M @ me.vertices[me.loops[li].vertex_index].co for li in poly.loop_indices]
+            area = ((P[1] - P[0]).cross(P[2] - P[0])).length / 2
+            if area < 1e-5: continue
+            U = [uvl[li].uv for li in poly.loop_indices]
+            sm, n = np.zeros(3), 0
+            for i in range(1, 6):
+                for j in range(1, 6 - i):
+                    k = 6 - i - j; w = (i / 6, j / 6, k / 6)
+                    u = w[0] * U[0][0] + w[1] * U[1][0] + w[2] * U[2][0]; v = w[0] * U[0][1] + w[1] * U[1][1] + w[2] * U[2][1]
+                    x = min(S - 1, max(0, int(u * S))); y = min(S - 1, max(0, int(v * S)))
+                    sm += a[y, x]; n += 1
+            if n:
+                e = acc.setdefault(kind, [np.zeros(3), 0.0]); e[0] += sm / n * area; e[1] += area
+    return {k: [round(float(x), 5) for x in v[0] / max(v[1], 1e-9)] for k, v in acc.items()}
+
 stats = {}
 for room in meta['rooms']:
     rid, S = room['id'], room['size']
@@ -146,7 +170,7 @@ for room in meta['rooms']:
     a = dilate(a, a[..., 0] >= 0, 16)
     with open(os.path.join(OUT, 'raw', f'{rid}_{SET}.pfm'), 'wb') as fp:      # PFM : lignes du bas vers le haut, comme Blender
         fp.write(f'PF\n{S} {S}\n-1.0\n'.encode()); fp.write(np.ascontiguousarray(a, dtype='<f4').tobytes())
-    stats[rid] = {'s': round(time.time() - t1, 1), 'mean': float(a.mean()), 'p99': float(np.percentile(a, 99))}
+    stats[rid] = {'s': round(time.time() - t1, 1), 'mean': float(a.mean()), 'p99': float(np.percentile(a, 99)), 'probe': probe(obs, a, S)}
     print(f'{rid} {SET} {S}px : {stats[rid]["s"]} s, moyenne {stats[rid]["mean"]:.3f}, p99 {stats[rid]["p99"]:.3f}', flush=True)
     bpy.data.images.remove(im)
 sp = os.path.join(OUT, f'stats_{SET}.json')

@@ -20,6 +20,7 @@ import { put, D2R } from './geo.js';
 import { createTour } from './tour.js';
 import { LOOK, hook, hookTree, CLAY_BG } from './look.js';
 import { createVitrine } from './vitrine.js';
+import { setupSheets, closeSheets, setupHaptics, createLoader, hideLoading, ICONS } from './ui.js';
 
 const $ = id => document.getElementById(id);
 const isTouch = matchMedia('(pointer:coarse)').matches;
@@ -324,31 +325,31 @@ function setSpeed(v, toast) {
 function setBob(on) {
   nav.bob = on;
   try { localStorage.setItem(KEY + '-bob', on ? '1' : '0'); } catch (e) { }
-  const b = $('bobBtn'); if (b) { b.setAttribute('aria-pressed', on); b.textContent = on ? 'Balancement de marche : activé' : 'Balancement de marche : désactivé'; }
+  const b = $('bobBtn'); if (b) b.setAttribute('aria-pressed', on);
 }
 function cancelGoal() { nav.goal = null; goalRing.visible = false; }
 
 async function init() {
   loadCfg();
-  const bar = $('bar'), msg = $('loadMsg');
-  const prog = (a, t) => { bar.style.width = (a * 100).toFixed(0) + '%'; if (t) msg.textContent = t; };
-  initKTX(renderer);
-  prog(0.02, 'Textures (pierre, enduit, chêne, tuiles)…');
-  await buildTextures(a => prog(0.02 + a * 0.5), renderer);
-  prog(0.53, 'Éclairage naturel (HDRI)…'); await loadHdr();
-  prog(0.55, 'Murs, toitures et menuiseries…'); await tick();
+  const LD = createLoader();
+  const prog = (a, t) => LD.step(a, t);
+  initKTX(renderer); LD.ktx = !!KTX.on;
+  prog(0.02, 'Textures…');
+  await buildTextures(a => prog(0.02 + a * 0.3), renderer);
+  prog(0.33, 'Éclairage naturel…'); await loadHdr();
+  prog(0.38, 'Construction de la maison…'); await tick();
   buildHouse(G);
-  prog(0.68, 'Jardin, piscine et paysage…'); await tick();
+  prog(0.5, 'Jardin et paysage…'); await tick();
   buildSite(G);
-  prog(0.8, 'Mobilier…'); await tick();
+  prog(0.6, 'Mobilier…'); await tick();
   buildFurniture(G);
-  prog(0.86, 'Finitions…'); await tick();
+  prog(0.68, 'Finitions…'); await tick();
   setupGlass(); setupContact(); tuneFloors();
-  prog(0.88, 'Lumière des pièces…'); await tick();
+  prog(0.72, 'Éclairage…'); await tick();
   const lmTargets = prepareLightmaps({ ROOMS, LVZ, under, MAT });
   if (BAKE_EXPORT) window.__lmTargets = lmTargets;
   else if (URLP.get('lm') !== '0') {
-    await loadLightmaps(ROOMS, KTX.loader, 'assets/lightmaps/', a => prog(0.88 + a * 0.02, 'Lumière précalculée des pièces…'));
+    await loadLightmaps(ROOMS, KTX.loader, 'assets/lightmaps/', a => prog(0.72 + a * 0.08, 'Éclairage…'));
     console.info(LM.ok ? `Lightmaps : ${Object.keys(LM.rooms).length} pièces, ${(LM.bytes / 1048576).toFixed(1)} Mo en ${LM.ms.toFixed(0)} ms` : 'Lightmaps : repli temps réel');
   }
   calmColors();
@@ -368,7 +369,7 @@ async function init() {
       m.rotation.x = -Math.PI / 2; m.position.set(sx, -0.1, 15.3); m.renderOrder = 4; G.ext.add(m); poolGlow.push(m);
     }
   }
-  prog(0.9, 'Lumières et ombres…'); await tick();
+  prog(0.82, 'Éclairage…'); await tick();
   // lumières : lampes du soir, cheminée, sous-sol (toujours allumé)
   for (const l of FX.lamps) addLight(l, 0xffb46a, 7, 9);
   for (const p of FX.spots) addLight(p, 0xffd2a0, p[2] > 4 ? 10 : 4, p[2] > 4 ? 9 : 5);   // spots encastrés
@@ -400,12 +401,11 @@ async function init() {
   const resume = d => { if (!d || !d.mode) return; if (d.mode === 'visit') { Object.assign(P, d.P); setMode('visit'); } else { camera.position.fromArray(d.cam); orbit.target.fromArray(d.tgt); } };
   hot?.ready ? hot.ready(resume) : resume(hot?.data);
   // shaders compilés et textures envoyées au GPU avant d'enlever l'écran de chargement (sous-sol compris)
-  prog(0.96, 'Préparation du rendu…');
+  prog(0.88, 'Préparation…');
   await warmUp();
   const resumed = resumeAfterLoss();
   if (!resumed && !pendingTour && !document.body.classList.contains('cinema') && URLP.get('intro') !== '0') startVitrine();
-  $('loading').classList.add('done');
-  setTimeout(() => $('loading').remove(), 700);
+  LD.finish(); hideLoading();
   renderer.shadowMap.needsUpdate = true;
   if (BAKE_EXPORT) window.__bakeExport = async () => {
     const { exportBake } = await import('./bakeexport.js');
@@ -625,8 +625,7 @@ function setMode(m) {
     applyLevels();
     camera.rotation.set(0, 0, 0);
   }
-  $('modeBtn').textContent = m === 'visit' ? 'Vue maquette' : 'Visiter';
-  $('modeBtn').setAttribute('aria-pressed', m === 'visit');
+  $('modeBtn').innerHTML = m === 'visit' ? ICONS.box + '<span>Maquette</span>' : ICONS.walk + '<span>Visiter</span>';
   closeSheets();
 }
 function teleport(r) {
@@ -975,13 +974,13 @@ function drawMini() {
   for (const r of ROOMS) {
     if (r.lv !== lv && inside) continue; if (!inside && r.lv !== 0) continue;
     const [x0, y0, x1, y1] = r.r;
-    mx.fillStyle = r === lastRoom ? '#e9d7b8' : 'rgba(255,255,255,0.88)';
+    mx.fillStyle = r === lastRoom ? '#d9cbb4' : 'rgba(255,255,255,0.7)';
     mx.fillRect(X(x0), Y(y1), (x1 - x0) * sc, (y1 - y0) * sc);
-    mx.strokeStyle = '#3b3934'; mx.strokeRect(X(x0), Y(y1), (x1 - x0) * sc, (y1 - y0) * sc);
+    mx.strokeStyle = 'rgba(29,27,24,0.55)'; mx.strokeRect(X(x0), Y(y1), (x1 - x0) * sc, (y1 - y0) * sc);
   }
   const px = X(P.x), py = Y(P.y);
   mx.save(); mx.translate(px, py); mx.rotate(P.yaw);
-  mx.fillStyle = '#c0392b'; mx.beginPath(); mx.moveTo(0, -9 * devicePixelRatio); mx.lineTo(6 * devicePixelRatio, 6 * devicePixelRatio); mx.lineTo(-6 * devicePixelRatio, 6 * devicePixelRatio); mx.closePath(); mx.fill();
+  mx.fillStyle = '#6f7a4f'; mx.beginPath(); mx.moveTo(0, -9 * devicePixelRatio); mx.lineTo(6 * devicePixelRatio, 6 * devicePixelRatio); mx.lineTo(-6 * devicePixelRatio, 6 * devicePixelRatio); mx.closePath(); mx.fill();
   mx.restore();
 }
 
@@ -994,7 +993,9 @@ const tour = createTour({
   regenEnv: () => regenEnvMap(),
   caption: (t, i, n) => {
     const el = $('tourCap'); el.classList.remove('show'); void el.offsetWidth;
-    el.textContent = t; if (i) { const c = document.createElement('span'); c.className = 'cnt'; c.textContent = `${i} / ${n}`; el.append(' ', c); }
+    el.textContent = '';
+    if (i) { const c = document.createElement('span'); c.className = 'cnt'; c.textContent = `${String(i).padStart(2, '0')} / ${n}`; el.append(c); }
+    const m = document.createElement('span'); m.className = 'nm'; m.textContent = t; el.append(m);
     el.classList.add('show');
   },
   fade: a => { $('fade').style.opacity = a.toFixed(3); },
@@ -1004,7 +1005,7 @@ const tour = createTour({
     if (state.mode !== 'visit') setMode('visit'); else { resetNav(); closeSheets(); }
     state.tour = true; document.body.classList.add('tour');
     tourFov.h = -1;   // grand angle calculé à la première image
-    $('tourPause').textContent = 'Pause'; $('tourPause').hidden = false; $('tourAgain').hidden = true;
+    const pb = $('tourPause'); pb.innerHTML = ICONS.pause + '<span class="lb">Pause</span>'; pb.setAttribute('aria-label', 'Pause'); pb.hidden = false; $('tourAgain').hidden = true; $('tourSkip').hidden = false;
   },
   onStop: () => {
     state.tour = false; document.body.classList.remove('tour'); $('fade').style.opacity = 0;
@@ -1016,8 +1017,8 @@ const tour = createTour({
       setMode('visit');
     } else { setMode('orbit'); setOrbitView('ext'); }
   },
-  onPause: p => { $('tourPause').textContent = p ? 'Reprendre' : 'Pause'; document.body.classList.toggle('tour-paused', p); },
-  onEnd: () => { $('tourPause').hidden = true; $('tourAgain').hidden = false; document.body.classList.add('tour-paused'); },
+  onPause: p => { const b = $('tourPause'); b.innerHTML = (p ? ICONS.play : ICONS.pause) + `<span class="lb">${p ? 'Reprendre' : 'Pause'}</span>`; b.setAttribute('aria-label', p ? 'Reprendre' : 'Pause'); document.body.classList.toggle('tour-paused', p); },
+  onEnd: () => { $('tourPause').hidden = true; $('tourSkip').hidden = true; $('tourAgain').hidden = false; document.body.classList.add('tour-paused'); },
 });
 // grand angle de la visite guidée : champ HORIZONTAL fixé (95° dedans, 75° dehors, l'équivalent du « ×0,5 »),
 // champ vertical déduit du format de l'écran et plafonné à 110° ; passage dedans/dehors en douceur (~0,8 s)
@@ -1046,7 +1047,7 @@ function drawTourMap() {
   for (const r of ROOMS) {
     if (r.lv !== (inside ? lv : 0)) continue;
     const [x0, y0, x1, y1] = r.r;
-    tmx.fillStyle = r === lastRoom ? 'rgba(255,255,255,0.95)' : 'rgba(255,255,255,0.55)';
+    tmx.fillStyle = r === lastRoom ? 'rgba(217,203,180,0.95)' : 'rgba(255,255,255,0.55)';
     tmx.fillRect(X(x0), Y(y1), (x1 - x0) * sc, (y1 - y0) * sc);
   }
   if (!inside) { tmx.fillStyle = 'rgba(200,225,232,0.8)'; tmx.fillRect(X(14), Y(-10), 12 * sc, 6 * sc); }
@@ -1059,7 +1060,7 @@ function drawTourMap() {
   const a = Math.atan2(-d.z, d.x), half = Math.atan(Math.tan(camera.fov * D2R / 2) * camera.aspect), R0 = 26 * dpr;
   const g = tmx.createRadialGradient(px, py, 0, px, py, R0); g.addColorStop(0, 'rgba(40,40,40,0.35)'); g.addColorStop(1, 'rgba(40,40,40,0)');
   tmx.fillStyle = g; tmx.beginPath(); tmx.moveTo(px, py); tmx.arc(px, py, R0, -a - half, -a + half); tmx.closePath(); tmx.fill();
-  tmx.fillStyle = '#1e1d1b'; tmx.beginPath(); tmx.arc(px, py, 3.2 * dpr, 0, Math.PI * 2); tmx.fill();
+  tmx.fillStyle = '#6f7a4f'; tmx.beginPath(); tmx.arc(px, py, 3.2 * dpr, 0, Math.PI * 2); tmx.fill();
   tmx.strokeStyle = '#fff'; tmx.lineWidth = 1.4 * dpr; tmx.stroke();
 }
 function tourFrame(dt) {
@@ -1119,7 +1120,7 @@ function exitVitrine(next) {
   if (!state.vit) return;
   state.vit = false; vit.stop(); setClay(0);
   document.body.classList.remove('vit-light');
-  state.roof = true; $('roofBtn').setAttribute('aria-pressed', false); $('roofBtn').textContent = 'Retirer le toit';
+  state.roof = true; $('roofBtn').setAttribute('aria-pressed', false); $('roofBtn').setAttribute('aria-label', 'Retirer le toit'); $('roofBtn').title = 'Retirer le toit';
   orbit.enabled = true;
   setHour(vitHour); $('hour').value = vitHour;
   if (next === 'visit') teleport(ROOM.salon);
@@ -1217,19 +1218,17 @@ function updateStill(dt) {
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); if (composer) { composer.setSize(innerWidth, innerHeight); gtao.setSize(innerWidth, innerHeight); } });
 
 // ---------- interface ----------
-function closeSheets() { document.querySelectorAll('.sheet').forEach(s => s.hidden = true); document.querySelectorAll('[data-sheet]').forEach(b => b.classList.remove('on')); }
 function buildUI() {
   // boutons principaux
   $('modeBtn').onclick = () => { if (state.mode === 'orbit') teleport(lastRoom || ROOM.salon); else setMode('orbit'); };
-  document.querySelectorAll('[data-sheet]').forEach(b => b.onclick = () => {
-    const sh = $(b.dataset.sheet), open = sh.hidden; closeSheets();
-    if (open) { sh.hidden = false; b.classList.add('on'); }
-  });
-  document.querySelectorAll('.close').forEach(b => b.onclick = closeSheets);
+  setupSheets(); setupHaptics();
   document.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => { if (state.mode === 'visit') setMode('orbit'); setOrbitView(b.dataset.lv === 'all' ? 'ext' : b.dataset.lv); });
-  $('roofBtn').onclick = () => { state.roof = !state.roof; $('roofBtn').setAttribute('aria-pressed', !state.roof); $('roofBtn').textContent = state.roof ? 'Retirer le toit' : 'Remettre le toit'; applyLevels(); };
+  $('roofBtn').onclick = () => { state.roof = !state.roof; const b = $('roofBtn'), t = state.roof ? 'Retirer le toit' : 'Remettre le toit'; b.setAttribute('aria-pressed', !state.roof); b.setAttribute('aria-label', t); b.title = t; showToast(state.roof ? 'Toit remis' : 'Toit retiré'); applyLevels(); };
   // pièces
-  $('roomList').innerHTML = [1, 0, -1].map(lv => `<h3>${LVN[lv]}</h3><div class="grid">${ROOMS.filter(r => r.lv === lv).map(r => `<button data-room="${r.id}">${r.n}</button>`).join('')}</div>`).join('') + `<h3>Extérieur</h3><div class="grid"><button data-out="terrasse">Terrasse</button><button data-out="piscine">Piscine</button><button data-out="portail">Portail</button><button data-out="potager">Potager et verger</button></div>`;
+  const card = (k, v, n) => `<button class="room" data-${k}="${v}"><span class="ph" style="background-image:url(assets/ui/rooms/${v}.webp)"></span><span>${n}</span></button>`;
+  $('roomList').innerHTML = [0, 1, -1].map(lv => `<h3>${LVN[lv]}</h3><div class="rooms">${ROOMS.filter(r => r.lv === lv).map(r => card('room', r.id, r.n)).join('')}</div>`).join('')
+    + `<h3>Extérieur</h3><div class="rooms">${[['terrasse', 'Terrasse'], ['piscine', 'Piscine'], ['portail', 'Portail'], ['potager', 'Potager et verger']].map(([k, n]) => card('out', k, n)).join('')}</div>`;
+  document.querySelector('[data-sheet="shRooms"]').addEventListener('click', () => document.querySelectorAll('#roomList .room').forEach(b => b.classList.toggle('cur', !!lastRoom && state.mode === 'visit' && b.dataset.room === lastRoom.id)));
   $('roomList').onclick = e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.room) teleport(ROOM[b.dataset.room]);
@@ -1245,6 +1244,7 @@ function buildUI() {
   $('tourPause').onclick = () => tour.setPaused(!tour.state.paused);
   $('tourAgain').onclick = () => tour.start();
   $('tourQuit').onclick = () => tour.stop();
+  $('tourSkip').onclick = () => tour.skip();
   // vitesse et balancement
   $('spdBtn').onclick = () => setSpeed(SPEEDS[(SPEEDS.indexOf(nav.speed) + 1) % SPEEDS.length], true);
   setSpeed(nav.speed);

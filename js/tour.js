@@ -305,5 +305,13 @@ export function createTour(ctx) {
     if (st.t >= total + 0.2 && !st.paused) { st.paused = true; ctx.onEnd(); }
   }
   function setPaused(p) { if (!st.on) return; st.paused = p; ctx.onPause(p); }
-  return { start, stop, update, setPaused, state: st, total, KEYS, segs, poseAt, nStops: KEYS.filter(k => k.cap).length };
+  // passer : coupe en fondu vers le trajet de la pièce suivante (point qui porte une légende)
+  function skip() {
+    if (!st.on) return;
+    const t = Math.min(st.t, total), j = segs.findIndex(g => g.t0 > t + 0.05 && g.k && g.k.cap);
+    if (j < 0) { st.t = total; return; }
+    st.t = segs[j].t0; st.fade = 1; st.yaw = undefined;
+    if (st.paused) setPaused(false);
+  }
+  return { start, stop, update, setPaused, skip, state: st, total, KEYS, segs, poseAt, nStops: KEYS.filter(k => k.cap).length };
 }
