@@ -14,6 +14,7 @@ OUT = os.path.abspath(arg('--out', os.path.join(HERE, 'out')))
 SET = arg('--set', 'day')
 SAMPLES = int(arg('--samples', '64'))
 ONLY = set(arg('--rooms', '').split(',')) - {''}
+MASK_ONLY = '--mask-only' in sys.argv     # 1 échantillon : écrit seulement le masque des texels utilisés (îles)
 SKY_DAY = 0.35        # luminance moyenne du ciel (pondérée cosinus) : ≈ lumière hémisphérique du site (1,1)
 SKY_EVE = 0.018
 meta = json.load(open(os.path.join(OUT, 'meta.json')))
@@ -22,7 +23,7 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene
 sc.render.engine = 'CYCLES'
 cy = sc.cycles
-cy.device = 'CPU'; cy.samples = SAMPLES; cy.use_denoising = False
+cy.device = 'CPU'; cy.samples = 1 if MASK_ONLY else SAMPLES; cy.use_denoising = False
 cy.max_bounces = 6; cy.diffuse_bounces = 4; cy.glossy_bounces = 0; cy.transmission_bounces = 0; cy.transparent_max_bounces = 2
 cy.sample_clamp_indirect = 10.0
 sc.render.threads_mode = 'AUTO'
@@ -167,6 +168,9 @@ for room in meta['rooms']:
     # sans marge : Blender cuit les objets un par un, et la marge de l'un écraserait les texels déjà cuits du voisin
     bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, margin=0, use_clear=False)
     a = np.array(im.pixels[:], dtype=np.float32).reshape(S, S, 4)[..., :3]
+    # masque des îles (texels écrits) : sert au lissage par île de post.py
+    np.save(os.path.join(OUT, 'raw', f'{rid}_mask.npy'), a[..., 0] >= 0)     # même sens de lignes que le PFM
+    if MASK_ONLY: bpy.data.images.remove(im); print(f'{rid} masque', flush=True); continue
     a = dilate(a, a[..., 0] >= 0, 16)
     with open(os.path.join(OUT, 'raw', f'{rid}_{SET}.pfm'), 'wb') as fp:      # PFM : lignes du bas vers le haut, comme Blender
         fp.write(f'PF\n{S} {S}\n-1.0\n'.encode()); fp.write(np.ascontiguousarray(a, dtype='<f4').tobytes())

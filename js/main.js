@@ -11,7 +11,7 @@ import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { MODELS } from './models.js';
 import { buildTextures, MAT, T, setFloor } from './tex.js';
 import { buildHouse, ROOMS, ROOM, SEGS, INTER, ANIM, STAIRS, stairZ, floorExists, roomAt, LVZ, inRect, OPENINGS, isExterior, under } from './house.js';
-import { LM, prepareLightmaps, loadLightmaps, setLightmapTime } from './lightmap.js';
+import { LM, prepareLightmaps, loadLightmaps, setLightmapTime, PROBE, probeFor } from './lightmap.js';
 import { createGrass } from './veg.js';
 import { initKTX, KTX } from './ktx.js';
 import { buildSite, SITE } from './site.js';
@@ -86,6 +86,7 @@ sun.shadow.mapSize.set(isTouch ? 2048 : 4096, isTouch ? 2048 : 4096);
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.035;
 scene.add(sun, sun.target);
 const hemi = new THREE.HemisphereLight(0xf3eadc, 0xa48c68, 1.0); scene.add(hemi);
+scene.add(PROBE);   // sonde de lumière de la pièce (meubles et modèles), tirée du précalcul
 const fill = new THREE.PointLight(0xfff1dc, 0, 9, 1.6); camera.add(fill);
 const sunDir = new THREE.Vector3();
 // nuit : ciel étoilé, lune et lumière lunaire bleutée
@@ -173,6 +174,18 @@ let envTimer = 0;
 let expoBase = 0.85;
 const expo = { cur: 1, want: 1 };
 const INDOOR_EXPO = +(URLP.get('expo') || 1.12);
+// sonde de la pièce : à l'intérieur (lightmaps chargées), les meubles prennent l'ambiance des murs précalculés
+// au lieu du ciel extérieur (lumière hémisphérique presque coupée) ; fondu de ~0,5 s en passant d'une pièce à l'autre
+let probeW = 0, hemiBase = 1, probeRoom = null;
+function updateProbe(dt) {
+  const r = indoorLM && lastRoom && LM.rooms[lastRoom.id] ? lastRoom : null;
+  if (r && (r !== probeRoom || frame % 10 === 0)) { probeFor(r.id); probeRoom = r; }
+  const want = r ? 1 : 0;
+  probeW += (want - probeW) * (1 - Math.exp(-dt / 0.25));
+  if (Math.abs(want - probeW) < 1e-3) probeW = want;
+  PROBE.intensity = probeW;
+  hemi.intensity = hemiBase * (1 - 0.85 * probeW);
+}
 function updateExposure(dt) {
   const inside = (state.mode === 'visit' || state.tour || state.vit) && inRect([-10.4, -0.4, 31.4, 12.4], camera.position.x, -camera.position.z) && camera.position.y < 8;
   expo.want = inside ? INDOOR_EXPO - 0.2 * nightF : 1;
@@ -188,7 +201,7 @@ function setHour(h, regenEnv = true) {
   const warm = 1 - THREE.MathUtils.smoothstep(el / D2R, 2, 35);
   sun.color.setRGB(1, 1 - warm * 0.28, 1 - warm * 0.55);
   sunI = 3.4 * day; sun.intensity = sunNow();   // pas de soleil sous terre
-  hemi.intensity = 0.1 + 1.0 * day;
+  hemiBase = 0.1 + 1.0 * day; hemi.intensity = hemiBase * (1 - 0.85 * probeW);
   hemi.color.setRGB(0.5 + 0.47 * day, 0.58 + 0.36 * day, 0.85 + 0.03 * day);
   const night = 1 - THREE.MathUtils.smoothstep(el / D2R, -6, 4);
   nightF = night;
@@ -1135,8 +1148,8 @@ function loop() {
   const dt = Math.min(0.05, clock.getDelta()), t = clock.elapsedTime;
   frame++;
   const vMoved = state.vit ? vit.frame(dt) : false;
-  updateExposure(dt);
   if (bokeh) { bokeh.enabled = !!state.tour; if (state.tour) bokeh.uniforms.focus.value = indoorLM || cullKey === 'ss' ? 3.2 : 14; }
+  updateExposure(dt); updateProbe(dt);
   if (state.vit) { }
   else if (state.tour) tourFrame(dt * DBG.tourScale);
   else if (state.mode === 'visit') { moveVisit(dt); if (frame % 4 === 0) drawMini(); }

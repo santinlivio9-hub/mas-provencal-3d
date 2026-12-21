@@ -52,7 +52,7 @@ export async function exportBake({ groups, targets, skipMats, skipRoots = new Se
     ng.setAttribute('position', new THREE.BufferAttribute(P, 3));
     ng.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv1.array), 2));
     if (g.index) ng.setIndex(g.index.clone());
-    if (t.kind === 'wall') {
+    if (t.kind.startsWith('wall')) {
       // ces faces se replient sur une ligne de la carte et y écraseraient la lumière de la face visible
       const I = g.index ? Array.from(g.index.array) : Array.from({ length: pos.count }, (_, k) => k), keep = [], drop = [];
       const U = uv1.array;

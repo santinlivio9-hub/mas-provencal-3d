@@ -32,6 +32,39 @@ def write_pfm(p, a):
     with open(p, 'wb') as f:
         f.write(f'PF\n{a.shape[1]} {a.shape[0]}\n-1.0\n'.encode()); f.write(np.ascontiguousarray(a, dtype='<f4').tobytes())
 
+# lissage des pièces éclairées par de rares rebonds (bruit clairsemé que le débruiteur transforme en taches)
+def labels(mask):
+    # étiquetage des îles (4-connexité) par propagation du plus petit indice
+    H, W = mask.shape; big = H * W
+    lab = np.where(mask, np.arange(big).reshape(H, W), big)
+    while True:
+        n = lab.copy()
+        n[1:] = np.minimum(n[1:], lab[:-1]); n[:-1] = np.minimum(n[:-1], lab[1:])
+        n[:, 1:] = np.minimum(n[:, 1:], lab[:, :-1]); n[:, :-1] = np.minimum(n[:, :-1], lab[:, 1:])
+        n = np.where(mask, n, big)
+        if (n == lab).all(): return lab
+        lab = n
+def blur1(x, s, ax):
+    r = int(3 * s); k = np.exp(-0.5 * (np.arange(-r, r + 1) / s) ** 2); k /= k.sum()
+    pad = [(0, 0)] * x.ndim; pad[ax] = (r, r); xp = np.pad(x, pad); out = np.zeros_like(x)
+    n = x.shape[ax]
+    for i, w in enumerate(k): out += w * np.take(xp, range(i, i + n), axis=ax)
+    return out
+def noise(a, mask):
+    L = a.mean(-1); m = mask.astype(np.float32)
+    b = blur1(blur1(L * m, 1.5, 0), 1.5, 1) / np.maximum(blur1(blur1(m, 1.5, 0), 1.5, 1), 1e-6)
+    inn = mask & (b > 0)
+    return float(np.median(np.abs(L - b)[inn]) / max(np.median(b[inn]), 1e-9)) if inn.any() else 0.0
+def smooth(a, mask, s):
+    # flou gaussien normalisé, île par île : la lumière d'un mur ne bave pas sur le voisin
+    lab = labels(mask); out = a.copy()
+    for l in np.unique(lab[mask]):
+        ys, xs = np.nonzero(lab == l); y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+        m = (lab[y0:y1, x0:x1] == l).astype(np.float32); c = a[y0:y1, x0:x1] * m[..., None]
+        num = blur1(blur1(c, s, 0), s, 1); den = blur1(blur1(m, s, 0), s, 1)[..., None]
+        sub = out[y0:y1, x0:x1]; sub[m > 0] = (num / np.maximum(den, 1e-6))[m > 0]
+    return out
+
 LUM = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
 rooms, data, probes = {}, {}, {}
 tmp = tempfile.mkdtemp()
@@ -41,6 +74,13 @@ for r in meta['rooms']:
     if not all(os.path.exists(os.path.join(RAW, f'{rid}_{s}.pfm')) for s in ('day', 'eve')): continue
     for s in ('day', 'eve'):
         src, den = os.path.join(RAW, f'{rid}_{s}.pfm'), os.path.join(tmp, f'{rid}_{s}.pfm')
+        mp = os.path.join(RAW, f'{rid}_mask.npy')
+        if os.path.exists(mp):
+            raw, mk = read_pfm(src), np.load(mp)
+            nz = noise(raw, mk); sg = float(np.clip((nz - 0.4) * 20, 0, 7)) * r['size'] / 512
+            if nz > 0.55:
+                src = os.path.join(tmp, f'{rid}_{s}_lisse.pfm'); write_pfm(src, smooth(raw, mk, sg))
+                print(f'{rid} {s} : bruit {nz:.2f}, lissage {sg:.1f} texels', flush=True)
         subprocess.run([OIDN, '-f', 'RTLightmap', '--hdr', src, '-o', den], check=True, capture_output=True)
         a = np.maximum(read_pfm(den), 0)
         used = read_pfm(src).sum(axis=2) > 0

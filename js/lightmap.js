@@ -22,23 +22,30 @@ function wallHeight(r, under, LVZ) {
   const base = LVZ[r.lv];
   return Math.max(2.5, r.top === 'main' ? under(6) - base + 0.2 : r.top === 'garage' ? 5 : r.top === 'gym' ? 4.2 : r.top === 'vault' ? 1.4 : 2.85);
 }
-// disposition des murs : 1, 2 ou 4 bandes, chaque côté entier dans une bande (les coins ne sont jamais coupés)
+// disposition des murs : 1, 2 ou 4 bandes, chaque côté entier dans une bande (un mur continu n'est jamais coupé) ;
+// 8 texels vides entre deux îlots (côtés, bandes, quarts sol/plafond), comblés par dilatation à la cuisson :
+// le filtrage bilinéaire ne mélange plus la lumière d'un mur avec celle du mur voisin ou du sol
+const GAP = 8;
 export function roomLayout(r, under, LVZ) {
-  const [x0, y0, x1, y1] = r.r, W = x1 - x0, H = y1 - y0, S = lmSize(r), pad = 3 / S, Hmax = wallHeight(r, under, LVZ);
+  const [x0, y0, x1, y1] = r.r, W = x1 - x0, H = y1 - y0, S = lmSize(r), pad = (GAP / 2) / S, gap = GAP / S, Hmax = wallHeight(r, under, LVZ);
   const len = { S: W, E: H, N: W, W: H };
   let best = null;
   for (const rows of [[['S', 'E', 'N', 'W']], [['S', 'E'], ['N', 'W']], [['S'], ['E'], ['N'], ['W']]]) {
     const rowLen = Math.max(...rows.map(e => e.reduce((a, k) => a + len[k], 0)));
-    const ph = 1 / rowLen, pv = (0.5 - DEAD) / rows.length / Hmax;      // texels par mètre (horizontal, vertical)
+    const n = Math.max(...rows.map(e => e.length));
+    const ph = (1 - 2 * pad - (n - 1) * gap) / rowLen, pv = ((0.5 - DEAD - (rows.length - 1) * gap) / rows.length - 2 * pad) / Hmax;   // texels par mètre
+
     const score = Math.abs(Math.log(ph / pv));
     if (!best || score < best.score) best = { rows, rowLen, score };
   }
   const slot = {};
+  const n = Math.max(...best.rows.map(e => e.length));
+  const kU = (1 - 2 * pad - (n - 1) * gap) / best.rowLen;              // UV par mètre le long des murs (même échelle pour toutes les bandes)
   best.rows.forEach((row, i) => {
-    let off = 0;
-    for (const k of row) { slot[k] = { row: i, off }; off += len[k]; }
+    let u = pad;
+    for (const k of row) { slot[k] = { row: i, u0: u }; u += len[k] * kU + gap; }
   });
-  return { S, pad, Hmax, base: LVZ[r.lv], W, H, len, rows: best.rows.length, rowLen: best.rowLen, slot };
+  return { S, pad, gap, kU, Hmax, base: LVZ[r.lv], W, H, len, rows: best.rows.length, rowLen: best.rowLen, slot };
 }
 function floorUV(L, r, x, y, ceil) {
   const [x0, y0] = r.r, u0 = ceil ? 0.5 : 0;
@@ -48,8 +55,8 @@ function wallUV(L, r, edge, x, y, h) {
   const [x0, y0, x1, y1] = r.r;
   let s = edge === 'S' ? x - x0 : edge === 'E' ? y - y0 : edge === 'N' ? x1 - x : y1 - y;
   s = THREE.MathUtils.clamp(s, 0, L.len[edge]);
-  const sl = L.slot[edge], bh = (0.5 - DEAD) / L.rows, v0 = DEAD + sl.row * bh;
-  return [L.pad + (1 - 2 * L.pad) * (sl.off + s) / L.rowLen, v0 + L.pad + (bh - 2 * L.pad) * THREE.MathUtils.clamp(h / L.Hmax, 0, 1)];
+  const sl = L.slot[edge], bh = (0.5 - DEAD - (L.rows - 1) * L.gap) / L.rows, v0 = DEAD + sl.row * (bh + L.gap);
+  return [sl.u0 + L.kU * s, v0 + L.pad + (bh - 2 * L.pad) * THREE.MathUtils.clamp(h / L.Hmax, 0, 1)];
 }
 const INWARD = { S: [0, 1], N: [0, -1], W: [1, 0], E: [-1, 0] };
 
@@ -93,7 +100,7 @@ export function prepareLightmaps({ ROOMS, LVZ, under, MAT }) {
           }
         }
         m.geometry.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2));
-        use(mm, m, 'wall');
+        use(mm, m, 'wall' + edge);
       }
     }
     r.lm = { mats: [...mats], meshes };
@@ -142,14 +149,15 @@ export async function loadLightmaps(ROOMS, loader, base = 'assets/lightmaps/', o
     let done = 0;
     const one = async (file) => {
       const tex = await loader.loadAsync(base + file);
-      tex.channel = 1; tex.colorSpace = THREE.NoColorSpace; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter;
-      tex.anisotropy = 4; tex.needsUpdate = true;
+      // linéaire (pas sRGB), sans mipmaps : une mipmap mélangerait les îlots voisins en s'éloignant
+      tex.channel = 1; tex.colorSpace = THREE.NoColorSpace; tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter;
+      tex.generateMipmaps = false; tex.anisotropy = 1; tex.needsUpdate = true;
       return tex;
     };
     await Promise.all(list.map(async r => {
       const e = man.rooms[r.id];
       const [day, eve] = await Promise.all([one(e.day), one(e.eve)]);
-      LM.rooms[r.id] = { day, eve, typ: e.typ };
+      LM.rooms[r.id] = { day, eve, typ: e.typ, probe: e.probe };
       done++; onProg?.(done / list.length);
     }));
     const K = man.range;                      // texel² · range = éclairement Three.js (gain de la pièce inclus)
@@ -169,4 +177,44 @@ export async function loadLightmaps(ROOMS, loader, base = 'assets/lightmaps/', o
 // day : 1 en plein jour, 0 la nuit ; lit : lampes allumées (0..1)
 export function setLightmapTime(day, lit) {
   LM.w.value.set(day, (1 - day) * (0.25 + 0.75 * lit));
+}
+
+// ---------- sonde de lumière par pièce (meubles et modèles, non précalculés) ----------
+// Le précalcul relève l'éclairement moyen de chaque famille de surfaces : sol (lumière venue du haut), plafond (du bas),
+// murs (de la direction opposée à leur face). On en tire une harmonique sphérique d'ordre 1 :
+// E(n) = a + b·n, avec a = moyenne des directions opposées et b = demi-différence (repère Three : x est, y haut, z sud).
+// Three : E(n) = c0·0,886227 + 1,023328·(c1·y + c2·z + c3·x).
+export const PROBE = new THREE.LightProbe(undefined, 0);
+const pv = { up: new THREE.Color(), dn: new THREE.Color(), px: new THREE.Color(), nx: new THREE.Color(), pz: new THREE.Color(), nz: new THREE.Color() };
+const tmpC = new THREE.Color();
+function avgOf(p, keys, out) {
+  out.setRGB(0, 0, 0); let n = 0;
+  for (const k of keys) if (p[k]) { out.r += p[k][0]; out.g += p[k][1]; out.b += p[k][2]; n++; }
+  return n ? out.multiplyScalar(1 / n) : null;
+}
+// Une surface de normale n reçoit E(n) : sol -> E(+y), plafond -> E(-y), mur ouest (face à l'est) -> E(+x),
+// mur est -> E(-x), mur sud (face au nord = -z Three) -> E(-z), mur nord -> E(+z).
+export function probeFor(rid, out = PROBE) {
+  const P = LM.rooms[rid]?.probe; if (!P) return false;
+  const wd = LM.w.value.x, we = LM.w.value.y;
+  const mix = (keys, c) => {
+    c.setRGB(0, 0, 0); let ok = false;
+    [[P[0], wd], [P[1], we]].forEach(([p, w]) => { if (p && avgOf(p, keys, tmpC)) { c.r += tmpC.r * w; c.g += tmpC.g * w; c.b += tmpC.b * w; ok = true; } });
+    return ok;
+  };
+  const has = { up: mix(['floor'], pv.up), dn: mix(['ceil'], pv.dn), px: mix(['wallW'], pv.px), nx: mix(['wallE'], pv.nx), pz: mix(['wallN'], pv.pz), nz: mix(['wallS'], pv.nz) };
+  // côté sans mur précalculé (pièce ouverte) : moyenne des murs présents ; sans plafond : moyenne des murs
+  const walls = ['px', 'nx', 'pz', 'nz'].filter(k => has[k]);
+  if (!walls.length && !has.up) return false;
+  const wm = new THREE.Color(); walls.forEach(k => wm.add(pv[k])); if (walls.length) wm.multiplyScalar(1 / walls.length); else wm.copy(pv.up).multiplyScalar(0.5);
+  for (const k of ['px', 'nx', 'pz', 'nz', 'dn']) if (!has[k]) pv[k].copy(wm);
+  if (!has.up) pv.up.copy(wm);
+  const c = out.sh.coefficients, K0 = 0.886227, K1 = 1.023328;
+  const a = new THREE.Color().add(pv.up).add(pv.dn).add(pv.px).add(pv.nx).add(pv.pz).add(pv.nz).multiplyScalar(1 / 6);
+  c[0].set(a.r / K0, a.g / K0, a.b / K0);
+  c[1].set((pv.up.r - pv.dn.r) / 2 / K1, (pv.up.g - pv.dn.g) / 2 / K1, (pv.up.b - pv.dn.b) / 2 / K1);
+  c[2].set((pv.pz.r - pv.nz.r) / 2 / K1, (pv.pz.g - pv.nz.g) / 2 / K1, (pv.pz.b - pv.nz.b) / 2 / K1);
+  c[3].set((pv.px.r - pv.nx.r) / 2 / K1, (pv.px.g - pv.nx.g) / 2 / K1, (pv.px.b - pv.nx.b) / 2 / K1);
+  for (let i = 4; i < 9; i++) c[i].set(0, 0, 0);
+  return true;
 }
