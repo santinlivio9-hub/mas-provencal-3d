@@ -1232,7 +1232,7 @@ function loop() {
   if (wantImp !== !!MODELS.impostors) { MODELS.impostors = wantImp; MODELS.updateLOD?.(true, camera.position); }
   else if (performance.now() > lodNext) {   // toutes les 0,25 s (et non toutes les 15 images : juste aussi quand ça rame)
     lodNext = performance.now() + 250; MODELS.updateLOD?.(false, camera.position);
-    if (PERF4) cullVegTiles(camera.position, wantImp, inHere ? 0.45 : 1);
+    if (PERF4) cullVegTiles(camera.position, wantImp, inHere ? 0.45 : Infinity);   // dehors : tout reste visible (vues aériennes), version simplifiée au loin
   }
   if (stats) renderer.info.reset();
   updateStill(dt);

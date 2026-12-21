@@ -147,13 +147,13 @@ Mesure : vue mobile 390×844, 15 h, Chromium + SwiftShader ; dans chaque pièce,
 
 Objectifs tenus dans 27 pièces sur 28 pour les triangles (couloir du rez-de-chaussée : 610 k, vue sur le jardin) et 24 sur 28 pour les appels (entrée 279, home gym 302, couloir 261, mezzanine 253).
 
-Les 20 objets les plus lourds vus du salon, avant : feuillage des oliviers `island_tree_01` (275,6 k triangles, 13 copies), végétation instanciée (142,2 k, 79 copies), branches d'oliviers (125,8 k), massifs (122,4 k, 340 copies), feuillage `island_tree_02` (114,4 k), boules de buis (104 k, 1 300 copies)… ; après : tuiles de végétation proches (52,6 k et 47,7 k), canapé d'angle (28,3 k), lustre `Chandelier_03` (24,8 k), panier en osier (16,7 k)… (liste complète avec `?stats=1` et le script de mesure).
+Les 20 objets les plus lourds vus du salon, avant : feuillage des oliviers `island_tree_01` (275,6 k triangles, 13 copies), végétation instanciée (142,2 k, 79 copies), branches d'oliviers (125,8 k), massifs (122,4 k, 340 copies), feuillage `island_tree_02` (114,4 k), boules de buis (104 k, 1 300 copies)… ; après : tuiles de végétation proches (52,6 k et 47,7 k), canapé d'angle (28,3 k), lustre `Chandelier_03` (24,8 k), panier en osier (16,7 k)… (liste complète : `tests/perf.cjs`).
 
 Ce qui a été fait :
 - **regroupement** de la géométrie fixe par pièce et par matériau (escaliers, garde-corps, vantaux de portes, charpente, fenêtres regroupées par façade) et instanciation des objets répétés, regroupés par pièce ;
 - **verre sans transmission** : les matériaux `KHR_materials_transmission` (bouteilles, lustres, lanterne) obligeaient Three.js à redessiner toute la scène opaque une 2e fois ; ils passent en verre transparent simple (le salon passe de 1,05 M à 545 k triangles) ;
-- **niveaux de détail** : 2 niveaux pour les modèles (bascule à 6 m), petits objets décoratifs (< 35 cm) masqués au-delà de 6 m, végétation instanciée découpée en tuiles de 12 m avec une version simplifiée au-delà de 8 m ;
-- **imposteurs** : au-delà de 25 m (14 m depuis l'intérieur), arbres et plantes remplacés par deux plans croisés rendus au chargement ;
+- **niveaux de détail** : 2 niveaux pour les oliviers (bascule à 22 m), petits objets décoratifs (< 35 cm) masqués au-delà de 6 m, végétation instanciée découpée en tuiles de 12 m avec une version simplifiée au-delà de 8 m ;
+- **imposteurs** : au-delà de 25 m (14 m depuis l'intérieur), arbres et plantes remplacés par deux plans croisés rendus au chargement (couleur seule, éclairée ensuite par la scène) ;
 - **culling par pièce** : depuis une pièce, seuls cette pièce, les pièces reliées par une ouverture et celles visibles à travers une baie sont dessinées (murs, plafonds, mobilier) ;
 - **résolution dynamique** : si les images/s baissent, l'occlusion ambiante puis le bloom et la profondeur de champ sont coupés d'abord, la résolution ne baisse qu'ensuite ; tout revient au-dessus de 55 i/s ;
 - modèles KTX2 simplifiés (`gltf-transform simplify`) : plantes en pot, encyclopédies, caméra de surveillance.

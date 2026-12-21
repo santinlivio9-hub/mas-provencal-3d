@@ -139,14 +139,18 @@ function impostorOf(src) {
   if (IMP.has(src)) return IMP.get(src);
   src.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(src), size = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
-  const S = 256, rt = new THREE.WebGLRenderTarget(S * 2, S, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
-  const sc = new THREE.Scene(); sc.add(new THREE.AmbientLight(0xffffff, 2.4));
-  const dl = new THREE.DirectionalLight(0xffffff, 1.1); dl.position.set(0.3, 1, 0.4); sc.add(dl);
-  const obj = src.clone(true); obj.traverse(c => { if (c.isMesh) c.castShadow = c.receiveShadow = false; }); sc.add(obj);
+  const S = 512, rt = new THREE.WebGLRenderTarget(S * 2, S, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+  // rendu de la couleur seule (sans éclairage, feuilles découpées net) : la scène éclaire ensuite l'imposteur une seule fois
+  const sc = new THREE.Scene();
+  const obj = src.clone(true); obj.traverse(c => {
+    if (!c.isMesh) return; c.castShadow = c.receiveShadow = false;
+    const m = c.material, cut = m.transparent || m.alphaTest > 0 || !!m.alphaMap;
+    c.material = new THREE.MeshBasicMaterial({ map: m.map, alphaMap: m.alphaMap, color: m.color, alphaTest: cut ? 0.2 : 0, side: THREE.DoubleSide, toneMapped: false });
+  }); sc.add(obj);
   const half = Math.max(size.x, size.z) / 2 * 1.02, hy = size.y / 2 * 1.02;
   const cam = new THREE.OrthographicCamera(-half, half, hy, -hy, 0.01, 200);
   const prev = { rt: R.getRenderTarget(), ac: R.autoClear, cc: R.getClearColor(new THREE.Color()), ca: R.getClearAlpha(), sm: R.shadowMap.enabled };
-  R.shadowMap.enabled = false; R.setClearColor(0x000000, 0);
+  R.shadowMap.enabled = false; R.setClearColor(0x4a5236, 0);   // fond transparent couleur feuillage : les mipmaps ne noircissent pas les bords
   rt.viewport.set(0, 0, S * 2, S); R.setRenderTarget(rt); R.clear();
   R.autoClear = false;
   for (const [i, d] of [[0, new THREE.Vector3(0, 0, 1)], [1, new THREE.Vector3(1, 0, 0)]]) {
@@ -158,13 +162,13 @@ function impostorOf(src) {
   // géométrie : carte de face (plan XY) + carte de profil (plan ZY), normales vers le haut (éclairées comme une ramure)
   const w = half * 2, h = hy * 2, y0 = ctr.y - hy;
   const pos = [], uv = [], idx = [];
-  const quad = (a, b, u0) => { const n = pos.length / 3; for (const [p, q] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { pos.push(ctr.x + a * (p - 0.5) * w, y0 + q * h, ctr.z + b * (p - 0.5) * w); uv.push(u0 + p * 0.5, q); } idx.push(n, n + 1, n + 2, n, n + 2, n + 3); };
+  const quad = (a, b, u0) => { const n = pos.length / 3; for (const [p, q] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { pos.push(ctr.x + a * (p - 0.5) * w, y0 + q * h, ctr.z + b * (p - 0.5) * w); uv.push(u0 + p * 0.5, q); } idx.push(n, n + 1, n + 2, n, n + 2, n + 3, n, n + 2, n + 1, n, n + 3, n + 2); };   // recto et verso : même normale vers le haut des deux côtés
   quad(1, 0, 0); quad(0, -1, 0.5);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(pos.length).fill(0).map((_, i) => i % 3 === 1 ? 1 : 0), 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx);
-  const mat = new THREE.MeshStandardMaterial({ map: rt.texture, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 1, metalness: 0, envMapIntensity: 0.8 });
+  const mat = new THREE.MeshStandardMaterial({ map: rt.texture, alphaTest: 0.3, side: THREE.FrontSide, shadowSide: THREE.DoubleSide, roughness: 1, metalness: 0, envMapIntensity: 0.8 });
   const out = { geo, mat, rt }; IMP.set(src, out); return out;
 }
 const tmpV = new THREE.Vector3(), tmpM = new THREE.Matrix4();
