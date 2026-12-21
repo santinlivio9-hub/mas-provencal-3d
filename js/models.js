@@ -22,7 +22,12 @@ function prepare(g) {
     if (!o.isMesh) return;
     o.castShadow = true; o.receiveShadow = true;
     const m = o.material;
-    if (m) { m.envMapIntensity = 0.8; if (m.transparent && m.opacity > 0.98) m.transparent = false; }
+    if (m) {
+      m.envMapIntensity = 0.8; if (m.transparent && m.opacity > 0.98) m.transparent = false;
+      // la transmission (KHR_materials_transmission) oblige Three à redessiner toute la scène opaque une 2e fois :
+      // un verre simplement transparent suffit pour des bouteilles et des lustres
+      if (new URLSearchParams(location.search).get('perf') !== '0' && m.transmission > 0) { m.transmission = 0; m.transparent = true; m.opacity = Math.min(m.opacity, 0.42); m.depthWrite = false; m.roughness = Math.min(m.roughness, 0.15); }
+    }
   });
   return g.scene;
 }
@@ -68,7 +73,9 @@ export function model(g, name, o = {}) {
 // ---------- copies instanciées ----------
 // toutes les copies d'un nom sont dessinées par un InstancedMesh par maillage du modèle (un appel de dessin par maillage)
 const INST = new Map();
-const topOf = o => { while (o.parent && o.parent.parent) o = o.parent; return o; };   // groupe de niveau (enfant direct de la scène)
+const levelOf = o => { while (o.parent && o.parent.parent) o = o.parent; return o; };   // groupe de niveau (enfant direct de la scène)
+// passe 4 : copies regroupées par pièce (groupe « meubles-… ») pour qu'elles suivent le tri des pièces ; sinon par niveau
+const topOf = o => { if (MODELS.perf4) for (let q = o; q; q = q.parent) if (q.name?.startsWith('meubles-')) return q; return levelOf(o); };
 const visibleChain = o => { while (o) { if (!o.visible) return false; o = o.parent; } return true; };
 export function modelInst(g, name, o = {}) {
   MODELS.total++; MODELS.onProgress?.();
@@ -116,25 +123,65 @@ export function modelInstLOD(parent, hi, lo, x, y, s, rotDeg, dist = 22) {
 }
 function buildLOD(e, sHi, sLo) {
   const mk = src => { src.updateMatrixWorld(true); const out = []; src.traverse(c => { if (!c.isMesh) return; const im = new THREE.InstancedMesh(c.geometry, c.material, e.list.length); im.count = 0; im.castShadow = true; im.receiveShadow = true; e.parent.add(im); out.push({ im, base: c.matrixWorld.clone() }); MODELS.instanced++; }); return out; };
-  e.sets = { hi: mk(sHi), lo: mk(sLo) };
+  e.sets = { hi: mk(sHi), lo: mk(sLo), far: [] };
   for (const { im } of e.sets.hi) im.layers.set(2);      // calque 2 : jamais rendu par les caméras de surveillance
+  // imposteur (passe 4) : deux cartes croisées pré-rendues depuis la version légère, au-delà de IMP_D mètres
+  const imp = impostorOf(sLo);
+  if (imp) { const im = new THREE.InstancedMesh(imp.geo, imp.mat, e.list.length); im.count = 0; im.castShadow = false; im.receiveShadow = false; e.parent.add(im); e.sets.far.push({ im, base: new THREE.Matrix4() }); }
   e.near = null;
   MODELS.updateLOD?.(true);
 }
+// ---------- imposteurs : rendu orthographique face + profil dans une texture 512 x 256 ----------
+export const IMP_D = 25;
+const IMP = new Map();
+function impostorOf(src) {
+  const R = MODELS.renderer; if (!R || MODELS.noImpostor) return null;
+  if (IMP.has(src)) return IMP.get(src);
+  src.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(src), size = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
+  const S = 256, rt = new THREE.WebGLRenderTarget(S * 2, S, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+  const sc = new THREE.Scene(); sc.add(new THREE.AmbientLight(0xffffff, 2.4));
+  const dl = new THREE.DirectionalLight(0xffffff, 1.1); dl.position.set(0.3, 1, 0.4); sc.add(dl);
+  const obj = src.clone(true); obj.traverse(c => { if (c.isMesh) c.castShadow = c.receiveShadow = false; }); sc.add(obj);
+  const half = Math.max(size.x, size.z) / 2 * 1.02, hy = size.y / 2 * 1.02;
+  const cam = new THREE.OrthographicCamera(-half, half, hy, -hy, 0.01, 200);
+  const prev = { rt: R.getRenderTarget(), ac: R.autoClear, cc: R.getClearColor(new THREE.Color()), ca: R.getClearAlpha(), sm: R.shadowMap.enabled };
+  R.shadowMap.enabled = false; R.setClearColor(0x000000, 0);
+  rt.viewport.set(0, 0, S * 2, S); R.setRenderTarget(rt); R.clear();
+  R.autoClear = false;
+  for (const [i, d] of [[0, new THREE.Vector3(0, 0, 1)], [1, new THREE.Vector3(1, 0, 0)]]) {
+    rt.viewport.set(i * S, 0, S, S); R.setRenderTarget(rt);
+    cam.position.copy(ctr).addScaledVector(d, 80); cam.lookAt(ctr); cam.updateMatrixWorld(true);
+    R.render(sc, cam);
+  }
+  R.setRenderTarget(prev.rt); R.autoClear = prev.ac; R.setClearColor(prev.cc, prev.ca); R.shadowMap.enabled = prev.sm;
+  // géométrie : carte de face (plan XY) + carte de profil (plan ZY), normales vers le haut (éclairées comme une ramure)
+  const w = half * 2, h = hy * 2, y0 = ctr.y - hy;
+  const pos = [], uv = [], idx = [];
+  const quad = (a, b, u0) => { const n = pos.length / 3; for (const [p, q] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { pos.push(ctr.x + a * (p - 0.5) * w, y0 + q * h, ctr.z + b * (p - 0.5) * w); uv.push(u0 + p * 0.5, q); } idx.push(n, n + 1, n + 2, n, n + 2, n + 3); };
+  quad(1, 0, 0); quad(0, -1, 0.5);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(pos.length).fill(0).map((_, i) => i % 3 === 1 ? 1 : 0), 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx);
+  const mat = new THREE.MeshStandardMaterial({ map: rt.texture, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 1, metalness: 0, envMapIntensity: 0.8 });
+  const out = { geo, mat, rt }; IMP.set(src, out); return out;
+}
 const tmpV = new THREE.Vector3(), tmpM = new THREE.Matrix4();
+// classe de chaque copie : 'hi' (près, qualité haute), 'lo', 'far' (imposteur, en visite seulement)
 MODELS.updateLOD = function (force, cam) {
   if (cam) MODELS._cam = cam;
   const c = MODELS._cam; if (!c) return;
   let changed = false;
   for (const e of LODS) {
     if (!e.sets) continue;
-    const d = e.dist * (MODELS.lodScale ?? 1);
-    const near = e.list.map(M => tmpV.setFromMatrixPosition(M).distanceTo(c) < d);
-    if (!force && e.near && near.every((v, i) => v === e.near[i])) continue;
-    e.near = near; changed = true;
-    for (const [key, want] of [['hi', true], ['lo', false]]) for (const { im, base } of e.sets[key]) {
+    const d = e.dist * (MODELS.lodScale ?? 1), far = MODELS.impostors && e.sets.far.length ? (MODELS.impD ?? IMP_D) : Infinity;
+    const cls = e.list.map(M => { const x = tmpV.setFromMatrixPosition(M).distanceTo(c); return x < d ? 'hi' : x >= far ? 'far' : 'lo'; });
+    if (!force && e.near && cls.every((v, i) => v === e.near[i])) continue;
+    e.near = cls; changed = true;
+    for (const key of ['hi', 'lo', 'far']) for (const { im, base } of e.sets[key]) {
       let n = 0;
-      e.list.forEach((M, i) => { if (near[i] === want) im.setMatrixAt(n++, tmpM.multiplyMatrices(M, base)); });
+      e.list.forEach((M, i) => { if (cls[i] === key) im.setMatrixAt(n++, tmpM.multiplyMatrices(M, base)); });
       im.count = n; im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere();
     }
   }

@@ -42,6 +42,7 @@ En ligne : https://santinlivio9-hub.github.io/mas-provencal-3d/
 | `?tm=aces` | ancien tone mapping ACES (comparaison) ; réglage fin AgX `?agx=saturation,contraste,exposition` (défaut `1.2,1.45,1.2`) · `?expo=1.12` : surexposition intérieure |
 | `?lm=0` | sans lightmaps (éclairage intérieur temps réel, comme avant) |
 | `?still=0` | désactive la netteté au repos (mesures de fluidité) |
+| `?perf=0` | sans les optimisations de la passe 4 (regroupements, niveaux de détail, imposteurs, culling par pièce) |
 
 ## Conversion KTX2
 Les fichiers `assets/tex/*.ktx2` et `assets/models/ktx2/*.glb` sont générés à partir des originaux (conservés comme repli) :
@@ -109,7 +110,65 @@ Le rendu logiciel est limité par le nombre de triangles (~3 M dans le salon), p
 
 Poids des lightmaps : **11,5 Mo** pour 28 pièces × 2 jeux (jour, soir) depuis la passe 4 (14,9 Mo avant, avec mipmaps), sous la limite de 25 Mo.
 
-À vérifier sur iPhone :
+## Performance (passe 4, phase 4)
+
+Mesure : vue mobile 390×844, 15 h, Chromium + SwiftShader ; dans chaque pièce, caméra au point d'arrivée, pire cas sur 4 directions ; seule la passe principale est comptée (`renderer.info` sans la passe d'ombres). « Avant » = `?perf=0` (rendu de la phase 3 sans les optimisations). En gras : au-dessus des objectifs (250 appels, 600 k triangles).
+
+| Pièce | Appels avant | Appels après | Triangles avant | Triangles après |
+|---|---|---|---|---|
+| Garage | 2418 | 177 | 2,98 M | 168 k |
+| Cuisine | 808 | 216 | 2,77 M | 388 k |
+| Cellier | 2421 | 208 | 3,08 M | 280 k |
+| WC et vestiaire | 1901 | 214 | 3,01 M | 404 k |
+| Entrée | 936 | **279** | 3,06 M | 471 k |
+| Salon | 738 | 248 | 2,92 M | 545 k |
+| Couloir | 726 | **261** | 3,31 M | **610 k** |
+| Bureau | 1339 | 213 | 3,32 M | 378 k |
+| Suite parentale | 1008 | 216 | 1,54 M | 339 k |
+| Dressing | 2398 | 206 | 3,19 M | 298 k |
+| Salle d'eau parentale | 2381 | 215 | 3,17 M | 301 k |
+| Home gym | 1728 | **302** | 1,80 M | 342 k |
+| Chambre enfant 1 | 978 | 189 | 1,36 M | 292 k |
+| Chambre enfant 2 | 808 | 169 | 1,38 M | 347 k |
+| Couloir étage | 831 | 172 | 2,77 M | 426 k |
+| Chambre enfant 3 | 1208 | 203 | 1,44 M | 210 k |
+| Salle de bain | 1016 | 173 | 1,41 M | 254 k |
+| WC étage | 848 | 166 | 2,87 M | 372 k |
+| Mezzanine | 1505 | **253** | 2,82 M | 442 k |
+| Chambre invité | 1170 | 193 | 1,68 M | 191 k |
+| Palier | 1025 | 178 | 1,42 M | 298 k |
+| Lingerie | 1085 | 170 | 1,42 M | 275 k |
+| Salle d'eau invité | 1256 | 184 | 1,44 M | 184 k |
+| Escalier cave | 492 | 82 | 624 k | 68 k |
+| Cave à vin | 518 | 95 | 696 k | 63 k |
+| Salle de garde | 856 | 120 | 663 k | 104 k |
+| Sas acoustique | 440 | 105 | 351 k | 101 k |
+| Pas de tir | 489 | 128 | 296 k | 52 k |
+
+Objectifs tenus dans 27 pièces sur 28 pour les triangles (couloir du rez-de-chaussée : 610 k, vue sur le jardin) et 24 sur 28 pour les appels (entrée 279, home gym 302, couloir 261, mezzanine 253).
+
+Les 20 objets les plus lourds vus du salon, avant : feuillage des oliviers `island_tree_01` (275,6 k triangles, 13 copies), végétation instanciée (142,2 k, 79 copies), branches d'oliviers (125,8 k), massifs (122,4 k, 340 copies), feuillage `island_tree_02` (114,4 k), boules de buis (104 k, 1 300 copies)… ; après : tuiles de végétation proches (52,6 k et 47,7 k), canapé d'angle (28,3 k), lustre `Chandelier_03` (24,8 k), panier en osier (16,7 k)… (liste complète avec `?stats=1` et le script de mesure).
+
+Ce qui a été fait :
+- **regroupement** de la géométrie fixe par pièce et par matériau (escaliers, garde-corps, vantaux de portes, charpente, fenêtres regroupées par façade) et instanciation des objets répétés, regroupés par pièce ;
+- **verre sans transmission** : les matériaux `KHR_materials_transmission` (bouteilles, lustres, lanterne) obligeaient Three.js à redessiner toute la scène opaque une 2e fois ; ils passent en verre transparent simple (le salon passe de 1,05 M à 545 k triangles) ;
+- **niveaux de détail** : 2 niveaux pour les modèles (bascule à 6 m), petits objets décoratifs (< 35 cm) masqués au-delà de 6 m, végétation instanciée découpée en tuiles de 12 m avec une version simplifiée au-delà de 8 m ;
+- **imposteurs** : au-delà de 25 m (14 m depuis l'intérieur), arbres et plantes remplacés par deux plans croisés rendus au chargement ;
+- **culling par pièce** : depuis une pièce, seuls cette pièce, les pièces reliées par une ouverture et celles visibles à travers une baie sont dessinées (murs, plafonds, mobilier) ;
+- **résolution dynamique** : si les images/s baissent, l'occlusion ambiante puis le bloom et la profondeur de champ sont coupés d'abord, la résolution ne baisse qu'ensuite ; tout revient au-dessus de 55 i/s ;
+- modèles KTX2 simplifiés (`gltf-transform simplify`) : plantes en pot, encyclopédies, caméra de surveillance.
+
+`?perf=0` revient au rendu d'avant (sans ces optimisations) pour comparer.
+
+À vérifier sur iPhone (passe 4) :
+- visite guidée complète avec `?stats=1` : au moins 45 i/s, noter le minimum et les pièces où ça baisse ; comparer avec `?perf=0` ;
+- pas de « pop » gênant quand les arbres passent en imposteurs (25 m) ni quand les petits objets apparaissent (6 m) ;
+- en passant une porte : pas de pièce voisine vide ou de mur manquant pendant une fraction de seconde (culling par pièce) ;
+- verres des lustres et bouteilles : transparence correcte, sans scintillement ;
+- murs des salles de bain, WC et couloirs : lumière douce, sans taches ni coutures ;
+- interface : barre d'outils, feuilles du bas, légendes de la visite, zones tactiles (390×844 et iPhone plus grand).
+
+À vérifier sur iPhone (passes précédentes) :
 - fluidité réelle à l'intérieur (compteur avec `?stats=1`) comparée à `?lm=0` ;
 - chargement des lightmaps KTX2 (pas de pièce noire ni de retour à l'éclairage temps réel) ;
 - rendu AgX : murs ni gris ni trop pâles, fenêtres juste un peu brûlées ; `?tm=aces` pour comparer ;

@@ -16,7 +16,7 @@ import { createGrass } from './veg.js';
 import { initKTX, KTX } from './ktx.js';
 import { buildSite, SITE } from './site.js';
 import { buildFurniture, ITEMS, FX, LIB, item } from './furn.js';
-import { put, D2R } from './geo.js';
+import { put, D2R, PERF4, cullVegTiles } from './geo.js';
 import { createTour } from './tour.js';
 import { LOOK, hook, hookTree, CLAY_BG } from './look.js';
 import { createVitrine } from './vitrine.js';
@@ -54,6 +54,7 @@ const PR_MAX = Math.min(devicePixelRatio, isTouch ? 1.5 : 1.75);
 const PR_STILL = Math.min(devicePixelRatio, 2);
 let PR = PR_MAX, PR_DYN = PR_MAX;
 renderer.setPixelRatio(PR);
+MODELS.renderer = renderer; MODELS.noImpostor = !PERF4; MODELS.perf4 = PERF4;   // imposteurs d'oliviers (passe 4)
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = TM === 'agx' ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.85;
@@ -224,7 +225,7 @@ function setHour(h, regenEnv = true) {
   useHdr = hdrEnv && el / D2R > 7;
   if (useHdr) scene.environment = hdrEnv;
   else if (regenEnv) { clearTimeout(envTimer); envTimer = setTimeout(regenEnvMap, 120); }
-  if (bloom) bloom.enabled = lit > 0.05;
+  fxLit = lit; applyFx();
   $('hourVal').textContent = fmtHour(h);
 }
 function regenEnvMap() {
@@ -247,7 +248,7 @@ async function loadHdr() {
   } catch (e) { console.warn('HDRI', e); }
 }
 // ---------- qualité de rendu (occlusion ambiante + halo) ----------
-let composer = null, gtao = null, bloom = null, bokeh = null, quality = isTouch ? 'standard' : 'haute';
+let fxLit = 0, fxCut = 0, composer = null, gtao = null, bloom = null, bokeh = null, quality = isTouch ? 'standard' : 'haute';
 function setupComposer() {
   const pr = renderer.getPixelRatio(), w = innerWidth, h = innerHeight;
   const rt = new THREE.WebGLRenderTarget(w * pr, h * pr, { type: THREE.HalfFloatType, samples: isTouch ? 0 : 4 });
@@ -577,7 +578,7 @@ function setupContact() {
   contactMesh(G.ext, ext, 0);
   for (const k of ['rdc', 'et', 'ss']) {
     const byName = new Map();
-    for (const im of G[k].children) if (im.isInstancedMesh && im.userData.inst && im.count) (byName.get(im.userData.inst) || byName.set(im.userData.inst, []).get(im.userData.inst)).push(im);
+    G[k].traverse(im => { if (im.isInstancedMesh && im.userData.inst && im.count) { const key = im.parent.uuid + im.userData.inst; (byName.get(key) || byName.set(key, []).get(key)).push(im); } });
     const boxes = [];
     for (const ims of byName.values()) for (let i = 0; i < ims[0].count; i++) {
       const b = new THREE.Box3(), M = new THREE.Matrix4();
@@ -773,6 +774,51 @@ function setCull(k) {
 const SEE = { salon: ['mezz'], hall: ['mezz'], couloir: ['mezz'], mezz: ['salon', 'hall', 'couloir'] };
 let furnCulled = false, furnNext = 0;
 const rectDist = (r, x, y) => Math.hypot(Math.max(r[0] - x, 0, x - r[2]), Math.max(r[1] - y, 0, y - r[3]));
+// passe 4 : graphe des pièces reliées (baies, portes, pièces qui se touchent) pour ne garder que les voisines
+let LINKS = null, inHere = false, lodNext = 0;
+const DOORS = [];
+function buildLinks() {
+  LINKS = new Map(ROOMS.map(r => [r.id, new Set()]));
+  const link = (a, b) => { if (a && b && a !== b) { LINKS.get(a.id).add(b.id); LINKS.get(b.id).add(a.id); } };
+  for (const op of OPENINGS) {
+    const z = LVZ[op.lv] + 1, [x, y] = op.ax === 'x' ? [op.a, op.c] : [op.c, op.a], [dx, dy] = op.ax === 'x' ? [0, 0.45] : [0.45, 0];
+    const ra = roomAt(x - dx, y - dy, z), rb = roomAt(x + dx, y + dy, z);
+    link(ra, rb);
+    if (op.frame && ra && rb && !isExterior(op)) DOORS.push({ g: op.frame, a: ra.id, b: rb.id });   // baies intérieures
+  }
+  // pièces ouvertes l'une sur l'autre (sans baie) : rectangles qui se touchent sur au moins 0,6 m
+  for (const a of ROOMS) for (const b of ROOMS) if (a !== b && a.lv === b.lv) {
+    const ox = Math.min(a.r[2], b.r[2]) - Math.max(a.r[0], b.r[0]), oy = Math.min(a.r[3], b.r[3]) - Math.max(a.r[1], b.r[1]);
+    if ((ox > 0.6 && oy > -0.5) || (oy > 0.6 && ox > -0.5)) link(a, b);
+  }
+  // d'un niveau à l'autre : trémies (escalier, vide sur séjour)
+  const over = (h, r) => Math.min(h[2], r[2]) > Math.max(h[0], r[0]) && Math.min(h[3], r[3]) > Math.max(h[1], r[1]);
+  for (const a of ROOMS) for (const h of [...(a.holes || []), ...(a.ceilHoles || [])]) for (const b of ROOMS) if (Math.abs(a.lv - b.lv) === 1 && over(h, b.r)) link(a, b);
+  for (const [a, l] of Object.entries(SEE)) for (const b of l) link(ROOM[a], ROOM[b]);
+}
+// coque des pièces (murs intérieurs, sol, plafond) : seulement les pièces visibles depuis la pièce courante
+let shellCut = false;
+function setShells(vis) {
+  for (const r of ROOMS) { const v = !vis || vis.has(r.id); if (r.g.visible !== v) r.g.visible = r.gUp.visible = r.gCeil.visible = v; }
+  for (const d of DOORS) { const v = !vis || vis.has(d.a) || vis.has(d.b); if (d.g.visible !== v) d.g.visible = v; }
+  shellCut = !!vis;
+}
+// petits objets décoratifs (rayon < 0,35 m) : masqués au-delà de 6 m (niveau de détail simple, 2 niveaux)
+const DETAIL = [], DETAIL_D = 6;
+let detailN = -1;
+function collectDetails() {
+  DETAIL.length = 0; const bb = new THREE.Box3(), sp = new THREE.Sphere();
+  for (const r of ROOMS) r.fg.traverse(o => {
+    if (!o.userData.glb || o.parent?.userData.glb) return;
+    bb.setFromObject(o); if (bb.isEmpty()) return; bb.getBoundingSphere(sp);
+    if (sp.radius < 0.35) DETAIL.push({ o, p: sp.center.clone(), r: sp.radius });
+  });
+  detailN = MODELS.done;
+}
+function cullDetails(c) {
+  if (detailN !== MODELS.done) collectDetails();
+  for (const d of DETAIL) { const v = d.p.distanceTo(c) - d.r < DETAIL_D; if (d.o.visible !== v) d.o.visible = v; }
+}
 function cullFurniture() {
   const c = camera.position, x = c.x, y = -c.z, feet = c.y - 1.62;
   const lvs = new Set();
@@ -782,14 +828,21 @@ function cullFurniture() {
   else { lvs.add(0); if (feet > 0.3 || (x > 9.4 && x < 11.4 && y > 7 && y < 12)) lvs.add(1); }   // escalier principal
   const here = roomAt(x, y, feet + 0.5), extra = new Set(here ? SEE[here.id] || [] : []);
   const outside = !here && feet > -0.5;
+  // à l'intérieur : la pièce, ses voisines directes et les vues ouvertes (SEE) ; ailleurs, règle de distance
+  if (PERF4 && here) { if (!LINKS) buildLinks(); for (const id of LINKS.get(here.id)) extra.add(id); extra.add(here.id); }
+  const strict = PERF4 && !!here;
+  // à l'intérieur, le jardin ne se voit que par les fenêtres : imposteurs d'oliviers dès 14 m, petites plantes coupées plus tôt
+  if (inHere !== !!here) { inHere = !!here; MODELS.impD = inHere ? 14 : undefined; MODELS.updateLOD?.(true, c); }
+  if (strict) setShells(extra); else if (shellCut) setShells(null);
   for (const r of ROOMS) {
     const d = rectDist(r.r, x, y);
-    const v = extra.has(r.id) || (lvs.has(r.lv) && d < 12 && !(outside && r.lv !== 0) && c.y < 9);
+    const v = extra.has(r.id) || (!strict && lvs.has(r.lv) && d < 12 && !(outside && r.lv !== 0) && c.y < 9);
     if (r.fg.visible !== v) r.fg.visible = v;
   }
+  if (PERF4) cullDetails(c);
   furnCulled = true;
 }
-function showAllFurniture() { for (const r of ROOMS) r.fg.visible = true; furnCulled = false; }
+function showAllFurniture() { for (const r of ROOMS) r.fg.visible = true; for (const d of DETAIL) d.o.visible = true; if (shellCut) setShells(null); furnCulled = false; }
 function showToast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 1800); }
 
 // ---------- entrées ----------
@@ -1148,8 +1201,8 @@ function loop() {
   const dt = Math.min(0.05, clock.getDelta()), t = clock.elapsedTime;
   frame++;
   const vMoved = state.vit ? vit.frame(dt) : false;
-  if (bokeh) { bokeh.enabled = !!state.tour; if (state.tour) bokeh.uniforms.focus.value = indoorLM || cullKey === 'ss' ? 3.2 : 14; }
   updateExposure(dt); updateProbe(dt);
+  if (bokeh) { bokeh.enabled = !!state.tour && fxCut < 2; if (state.tour) bokeh.uniforms.focus.value = indoorLM || cullKey === 'ss' ? 3.2 : 14; }
   if (state.vit) { }
   else if (state.tour) tourFrame(dt * DBG.tourScale);
   else if (state.mode === 'visit') { moveVisit(dt); if (frame % 4 === 0) drawMini(); }
@@ -1175,7 +1228,12 @@ function loop() {
   if (stars.visible) { stars.position.copy(camera.position); moon.position.copy(camera.position).addScaledVector(MOON_DIR, 1800); }
   // herbe en relief près du joueur (qualité haute, en visite)
   if (grass) grass.update(quality === 'haute' && (state.mode === 'visit' || state.tour), camera.position.x, -camera.position.z, camera.position.y, t);
-  if (frame % 15 === 0) MODELS.updateLOD?.(false, camera.position);
+  const wantImp = PERF4 && (state.mode === 'visit' || !!state.tour);
+  if (wantImp !== !!MODELS.impostors) { MODELS.impostors = wantImp; MODELS.updateLOD?.(true, camera.position); }
+  else if (performance.now() > lodNext) {   // toutes les 0,25 s (et non toutes les 15 images : juste aussi quand ça rame)
+    lodNext = performance.now() + 250; MODELS.updateLOD?.(false, camera.position);
+    if (PERF4) cullVegTiles(camera.position, wantImp, inHere ? 0.45 : 1);
+  }
   if (stats) renderer.info.reset();
   updateStill(dt);
   renderFeeds(dt);
@@ -1199,6 +1257,8 @@ function statsFrame(dt) {
   sAcc = 0; sN = 0;
 }
 let pAcc = 0, pN = 0, pChecks = 0;
+function setFxCut(n) { fxCut = n; if (gtao) gtao.enabled = n < 1; applyFx(); }
+function applyFx() { if (bloom) bloom.enabled = fxLit > 0.05 && fxCut < 2; }
 function perf(dt) {
   pAcc += dt; pN++;
   if (pAcc < 2.5) return;
@@ -1207,8 +1267,12 @@ function perf(dt) {
   if (quality === 'haute' && fps < 22 && pChecks++ < 4) { setQuality('standard', true); return; }
   // résolution dynamique : on baisse la définition si ça rame, on la remonte si ça suit
   if (still.on) return;                     // image immobile : rendue en ×2, ne compte pas pour la fluidité
-  if (fps < 28 && PR_DYN > PR_MIN) PR_DYN = Math.max(PR_MIN, PR_DYN - 0.15);
+  // passe 4 : on retire d'abord les effets (AO, puis bloom/flou), la définition ne baisse qu'ensuite
+  const fxMax = PERF4 && composer && quality === 'haute' ? 2 : 0;
+  if (fps < 28 && fxCut < fxMax) setFxCut(fxCut + 1);
+  else if (fps < 28 && PR_DYN > PR_MIN) PR_DYN = Math.max(PR_MIN, PR_DYN - 0.15);
   else if (fps > 50 && PR_DYN < PR_MAX) PR_DYN = Math.min(PR_MAX, PR_DYN + 0.1);
+  else if (fps > 55 && fxCut > 0) setFxCut(fxCut - 1);
   setPR(PR_DYN);
 }
 function setPR(np) {

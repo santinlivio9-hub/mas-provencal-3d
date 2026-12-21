@@ -25,8 +25,8 @@ done
 # proportion de triangles conservée pour les objets décoratifs les plus lourds (213 k triangles pour un bougeoir…)
 simp_ratio() {
   case "$1" in
-    wooden_candlestick) echo 0.05 ;; potted_plant_01) echo 0.08 ;; potted_plant_02|book_encyclopedia_set_01) echo 0.2 ;;
-    vintage_radio_transceiver|brass_candleholders) echo 0.3 ;; Lantern_01) echo 0.35 ;; wine_bottles_01) echo 0.4 ;;
+    wooden_candlestick|potted_plant_01) echo 0.05 ;; potted_plant_02) echo 0.08 ;; book_encyclopedia_set_01) echo 0.15 ;;
+    vintage_radio_transceiver|brass_candleholders) echo 0.3 ;; Lantern_01) echo 0.35 ;; wine_bottles_01|security_camera_01) echo 0.4 ;;
     mantel_clock_01) echo 0.45 ;; wicker_basket_01|brass_vase_01) echo 0.5 ;; metal_jerrycan) echo 0.6 ;;
   esac
 }
@@ -36,9 +36,9 @@ for f in "$SITE"/assets/models/*.glb; do
   $GT resize "$TMP/p_$b" "$TMP/r_$b" --pattern "*nor*" --width 512 --height 512 >/dev/null
   $GT uastc  "$TMP/r_$b" "$TMP/a_$b" --slots "normalTexture" --level 2 --rdo 4 --zstd 22 >/dev/null
   $GT etc1s  "$TMP/a_$b" "$TMP/b_$b" --slots "!normalTexture" --quality 180 >/dev/null
-  # petits objets très détaillés : maillage simplifié (meshoptimizer, erreur max 0,2 %) - le GLB d'origine n'est pas touché
+  # petits objets très détaillés : maillage simplifié (meshoptimizer, erreur max 0,4 %) - le GLB d'origine n'est pas touché
   r=$(simp_ratio "${b%.glb}")
-  if [ -n "$r" ]; then $GT simplify "$TMP/b_$b" "$TMP/s_$b" --ratio "$r" --error 0.002 >/dev/null; mv "$TMP/s_$b" "$TMP/b_$b"; fi
+  if [ -n "$r" ]; then $GT simplify "$TMP/b_$b" "$TMP/s_$b" --ratio "$r" --error 0.004 >/dev/null; mv "$TMP/s_$b" "$TMP/b_$b"; fi
   $GT meshopt "$TMP/b_$b" "$SITE/assets/models/ktx2/$b" >/dev/null
   echo "glb $b $(stat -c%s "$f") -> $(stat -c%s "$SITE/assets/models/ktx2/$b")"
 done
