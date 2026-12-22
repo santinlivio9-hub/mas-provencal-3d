@@ -103,7 +103,10 @@ body.visit .seg, body.visit #roofBtn { display: none }
 .dock .db:hover { background: rgba(29, 27, 24, .05) }
 .dock .pri { white-space: nowrap; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 52px; padding: 0 14px; border-radius: 18px; background: var(--ink); color: #fff; font-size: 11px; font-weight: 600; letter-spacing: .01em; margin: 0 4px; box-shadow: 0 6px 16px rgba(29, 27, 24, .25) }
 .dock .pri:hover { background: #2e2b26 }
-@media (max-width: 380px) { .dock .db { width: 56px } .dock .pri { padding: 0 var(--s3) } }
+@media (max-width: 430px) { .dock { gap: 0 } .dock .db { width: 51px } .dock .pri { padding: 0 10px; margin: 0 3px } }
+@media (max-width: 380px) { .dock .db { width: 46px; font-size: 10px } .dock .pri { padding: 0 7px; font-size: 10px } }
+.son .on, .son[aria-pressed=true] .off { display: none }
+.son[aria-pressed=true] .on { display: inline }
 
 /* ---------- feuilles (panneaux du bas) ---------- */
 .scrim { position: fixed; inset: 0; z-index: 19; background: rgba(20, 16, 12, .18); opacity: 0; transition: opacity var(--t-med) var(--ease); pointer-events: none }

@@ -76,11 +76,11 @@ function lowShelf(g, w, h, d = 0.32, mat = MAT.oakFurn) {      // bibliothèque 
   Bf(g, w - 0.06, h, 0.012, mat, 0, 0, 0.008); for (const y of [0.05, h / 2, h - 0.03]) Bf(g, w - 0.06, 0.03, d - 0.01, mat, 0, y, d / 2);
   Bf(g, 0.025, h - 0.1, d - 0.03, mat, 0, 0.06, d / 2);
 }
-function bowl(g, r, mat, x, y, z) { lathe(g, [[0, 0.004], [r * 0.45, 0], [r * 0.95, r * 0.55], [r, r * 0.62], [r * 0.93, r * 0.6], [r * 0.42, 0.012], [0, 0.01]], mat, 20, x, y, z); }
+export function bowl(g, r, mat, x, y, z) { lathe(g, [[0, 0.004], [r * 0.45, 0], [r * 0.95, r * 0.55], [r, r * 0.62], [r * 0.93, r * 0.6], [r * 0.42, 0.012], [0, 0.01]], mat, 20, x, y, z); }
 function mug(g, mat, x, y, z, a = 0) { C(g, 0.038, 0.034, 0.085, mat, x, y + 0.0425, z, 16); const h = mesh(new THREE.TorusGeometry(0.024, 0.005, 6, 12), mat, false); h.position.set(x + Math.cos(a) * 0.043, y + 0.044, z - Math.sin(a) * 0.043); h.rotation.y = a; g.add(h); }
-function plates(g, n, r, mat, x, y, z) { for (let i = 0; i < n; i++) lathe(g, [[0, 0.002], [r * 0.6, 0.002], [r, 0.014], [r, 0.018], [r * 0.6, 0.007], [0, 0.007]], mat, 22, x, y + i * 0.009, z); }
+export function plates(g, n, r, mat, x, y, z) { for (let i = 0; i < n; i++) lathe(g, [[0, 0.002], [r * 0.6, 0.002], [r, 0.014], [r, 0.018], [r * 0.6, 0.007], [0, 0.007]], mat, 22, x, y + i * 0.009, z); }
 function jar(g, mat, x, y, z, k = 1) { C(g, 0.045 * k, 0.045 * k, 0.12 * k, mat, x, y + 0.06 * k, z, 16); C(g, 0.047 * k, 0.047 * k, 0.018, MAT.oakFurn, x, y + 0.129 * k, z, 16); }
-function glass(g, x, y, z) { lathe(g, [[0.026, 0], [0.034, 0.11], [0.032, 0.11], [0.024, 0.004], [0, 0.004]], MAT.glass, 14, x, y, z).castShadow = false; }
+export function glass(g, x, y, z) { lathe(g, [[0.026, 0], [0.034, 0.11], [0.032, 0.11], [0.024, 0.004], [0, 0.004]], MAT.glass, 14, x, y, z).castShadow = false; }
 const tones = () => MAT.gres || (MAT.gres = [0xe9e0cf, 0xa9b39c, 0xc58f6f, 0x6f7a6a].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.45, envMapIntensity: 0.6 })));
 // vaisselle posée sur une étagère de largeur w : lots différents, irréguliers, jamais deux fois le même côte à côte
 export function dishes(g, w, y, z, seed) {
@@ -110,7 +110,7 @@ export function flacons(g, x, y, z) {
   C(g, 0.032, 0.032, 0.09, MAT.ceramic, x - 0.08, y + 0.045, z, 14); for (const s of [-1, 1]) { const b = C(g, 0.004, 0.004, 0.17, s > 0 ? t[1] : t[2], x - 0.08 + s * 0.012, y + 0.12, z, 6); b.rotation.z = -s * 0.12; }
 }
 function towelStack(g, x, y, z, n = 3, w = 0.34) { for (let i = 0; i < n; i++) R(g, w - i * 0.008, 0.055, 0.25, 0.024, [MAT.linenW, MAT.linenB, MAT.olive][i % 3], x, y + 0.028 + i * 0.056, z); }
-function basket(g, x = 0, z = 0, r = 0.2, h = 0.3) { lathe(g, [[0, 0], [r * 0.85, 0], [r, h * 0.7], [r * 0.95, h], [r * 0.88, h], [r * 0.92, h * 0.7], [r * 0.78, 0.02], [0, 0.02]], MAT.rattan, 24, x, 0, z); }
+export function basket(g, x = 0, z = 0, r = 0.2, h = 0.3) { lathe(g, [[0, 0], [r * 0.85, 0], [r, h * 0.7], [r * 0.95, h], [r * 0.88, h], [r * 0.92, h * 0.7], [r * 0.78, 0.02], [0, 0.02]], MAT.rattan, 24, x, 0, z); }
 // manteau suspendu à un crochet : corps évasé à plis, manches et col
 function coat(g, x, y, z, mat, L = 0.95) {
   const body = mesh(clothGeo(26, 12, (u, v) => { const a = u * Math.PI * 2, t = 1 - v, sh = Math.min(1, t * 6), w = 0.04 + sh * 0.15 + t * 0.07, d = 0.02 + sh * 0.045 + t * 0.02; const f = 1 + 0.07 * t * Math.sin(a * 6 + x * 9); return [Math.cos(a) * w * f, -t * L, Math.sin(a) * d * f, u * 2, v * 2]; }), mat); body.position.set(x, y, z); g.add(body);
@@ -201,6 +201,23 @@ export function decorate() {
   onWall('couloir', 'N', 14.4, 'appliques', g => { sconce(g, -0.95, 1.72); sconce(g, 0.95, 1.72); });
   onWall('couloirE', 'N', 3.7, 'cadres', g => { for (const [i, a] of [[13, -0.6], [2, 0], [15, 0.6]]) framed(g, i, 0.42, a, 1.55); lowShelf(g, 1.3, 0.72, 0.24); books(g, -0.33, 0.08, 0.13, 0.5); books(g, 0.33, 0.39, 0.13, 0.45); vase(g, 0.35, 0.72, 0.12, 0.6); });
   onWall('couloirE', 'S', 4.0, 'appliques', g => { sconce(g, -0.7, 1.72); framed(g, 5, 0.42, 0, 1.6); sconce(g, 0.7, 1.72); });
+  // passe 6 : un ou deux éléments utiles par pièce de service, passages de 80 cm gardés
+  onWall('palier', 'E', 7.9, 'console', g => {
+    Bf(g, 0.95, 0.03, 0.28, MAT.oakClair, 0, 0.77, 0.16); for (const a of [-1, 1]) for (const b of [0.05, 0.27]) C(g, 0.016, 0.011, 0.77, MAT.oakClair, a * 0.43, 0.385, b, 10); Bf(g, 0.88, 0.02, 0.22, MAT.oakClair, 0, 0.2, 0.16);
+    tableLamp(g, -0.3, 0.8, 0.16, 0.72); books(g, 0.2, 0.8, 0.15, 0.22, 0.1); basket(g, 0.22, 0.17, 0.095, 0.2); g.children[g.children.length - 1].position.y = 0.22; towelStack(g, -0.18, 0.22, 0.16, 2, 0.3);
+  });
+  onWall('cellier', 'E', 8.55, 'garde-manger', g => {      // rayonnage de chêne garni : bocaux, vaisselle, cagettes
+    const W = 1.5, D = 0.3; for (const s of [-1, 0, 1]) Bf(g, 0.028, 2.0, D, MAT.oakClair, s * (W / 2 - 0.014), 0, D / 2); Bf(g, W, 0.028, D, MAT.oakClair, 0, 2.0, D / 2); Bf(g, W - 0.03, 1.98, 0.008, MAT.stairWhite, 0, 0, 0.006);
+    for (const y of [0.08, 0.5, 0.9, 1.26, 1.62]) for (const s of [-1, 1]) Bf(g, W / 2 - 0.042, 0.022, D - 0.015, MAT.oakClair, s * (W / 4 - 0.0035), y, D / 2);
+    for (const s of [-1, 1]) { for (let i = 0; i < 5; i++) { jar(g, i % 2 ? MAT.gresPasta || tones()[2] : tones()[(i + 1) % 4], s * W / 4 - 0.26 + i * 0.13, 1.642, D / 2, 1 + (i * 7 % 3) * 0.12); jar(g, tones()[(i + (s > 0 ? 2 : 0)) % 4], s * W / 4 - 0.26 + i * 0.13, 1.282, D / 2, 1.15 - (i * 5 % 3) * 0.1); } const u = new THREE.Group(); u.position.x = s * W / 4; g.add(u); dishes(u, W / 2 - 0.08, 0.922, D / 2, 91 + s); }
+    for (const [x, y, r, h] of [[-0.52, 0.522, 0.13, 0.24], [-0.22, 0.522, 0.13, 0.2], [0.24, 0.522, 0.13, 0.22], [0.52, 0.522, 0.13, 0.26], [-0.37, 0.102, 0.14, 0.3], [0.37, 0.102, 0.14, 0.28]]) { basket(g, x, D / 2, r, h); g.children[g.children.length - 1].position.y = y; }
+  });
+  item('linge', 'panier', 18.25, 11.62, 0, g => { basket(g, 0, 0, 0.23, 0.46); R(g, 0.36, 0.12, 0.34, 0.05, MAT.linenW, 0, 0.42, 0); });
+  item('linge', 'panier', 18.85, 11.64, 0, g => { basket(g, 0, 0, 0.21, 0.36); R(g, 0.32, 0.1, 0.3, 0.045, MAT.linenB, 0, 0.33, 0); });
+  onWall('linge', 'S', 20.0, 'pateres', g => { pegRail(g, 0.7, 1.6, 4); hungTowel(g, -0.09, 1.585, 0.06, 0.2, 0.55, MAT.linenB); hungTowel(g, 0.26, 1.585, 0.06, 0.2, 0.48, MAT.linenW); });
+  onWall('wcE', 'W', 10.3, 'etagere', g => { shelf(g, 0.62, 1.3, 0.17, MAT.oakClair); towelStack(g, -0.13, 1.328, 0.09, 3, 0.26); const v = new THREE.Group(); v.position.set(0.17, 1.328, 0.09); g.add(v); herbs(v, 0, 0, 0, 1); });
+  onWall('wc', 'E', 8.1, 'miroir', g => { const m = C(g, 0.27, 0.27, 0.018, MAT.oakClair, 0, 1.6, 0.012, 40); m.rotation.x = Math.PI / 2; const q = C(g, 0.245, 0.245, 0.004, MAT.mirror || MAT.chrome, 0, 1.6, 0.023, 40); q.rotation.x = Math.PI / 2; });
+  item('wc', 'panier', 4.42, 11.55, 0, g => { basket(g, 0, 0, 0.17, 0.32); for (let i = 0; i < 4; i++) { const c = C(g, 0.05, 0.05, 0.1, MAT.white, (i % 2 - 0.5) * 0.13, 0.3, ((i >> 1) - 0.5) * 0.13, 16); c.castShadow = false; } });
   onWall('palier', 'E', 7.9, 'cadres', g => { framed(g, 3, 0.5, -0.36, 1.55); framed(g, 1, 0.5, 0.36, 1.55); });
   // bureau : étagères murales garnies, dossiers
   onWall('bureau', 'N', 16.6, 'etageres-murales', g => { shelf(g, 1.5, 1.45, 0.22); shelf(g, 1.5, 1.85, 0.22); books(g, -0.45, 1.478, 0.12, 0.45); for (let i = 0; i < 6; i++) { B(g, 0.055, 0.27, 0.2, tones()[i % 4], 0.1 + i * 0.062, 1.613, 0.11); B(g, 0.034, 0.07, 0.004, MAT.white, 0.1 + i * 0.062, 1.66, 0.212); } books(g, 0.38, 1.878, 0.12, 0.5); vase(g, -0.5, 1.878, 0.12, 0.6, false); globe(g, -0.18, 1.878, 0.11); });

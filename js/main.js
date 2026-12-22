@@ -11,7 +11,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { MODELS } from './models.js';
 import { buildTextures, MAT, T, setFloor } from './tex.js';
-import { buildHouse, ROOMS, ROOM, SEGS, INTER, ANIM, STAIRS, stairZ, floorExists, roomAt, LVZ, inRect, OPENINGS, isExterior, under, FIXED } from './house.js';
+import { buildHouse, ROOMS, ROOM, SEGS, INTER, ANIM, STAIRS, stairZ, floorExists, roomAt, LVZ, inRect, OPENINGS, isExterior, under, FIXED, LIGHTS } from './house.js';
 import { LM, prepareLightmaps, loadLightmaps, setLightmapTime, PROBE, probeFor } from './lightmap.js';
 import { createGrass } from './veg.js';
 import { initKTX, KTX } from './ktx.js';
@@ -19,6 +19,7 @@ import { buildSite, SITE } from './site.js';
 import { buildFurniture, ITEMS, FX, LIB, item } from './furn.js';
 import { put, D2R, PERF4, cullVegTiles, mergeStatic, compact } from './geo.js';
 import { createTour } from './tour.js';
+import { createSons } from './sons.js';
 import { LOOK, hook, hookTree, CLAY_BG } from './look.js';
 import { createVitrine } from './vitrine.js';
 import { setupSheets, closeSheets, setupHaptics, createLoader, hideLoading, ICONS } from './ui.js';
@@ -483,7 +484,7 @@ async function init() {
     window.__bakeB64 = btoa(bin);
     return { size: u8.length, meta: r.meta };
   };
-  window.__mas = { SEPARATED, showAll: () => { setCull(''); state.mode = 'orbit'; state.level = 'all'; G.ext.visible = true; showAllFurniture(); applyLevels(); }, vit, startVitrine, exitVitrine, LOOK, setClay, ANIM, GLASS, CONTACT, DBG, feeds, cullState: () => cullKey, scene, nav, setSpeed, moveVisit, tour, SEGS, grass: () => grass, KTX, stars, MODELS, setQuality, floorAt, collide, keys, setMode, teleport, setOrbitView, setHour, renderer, state, P, ROOM, camera, orbit, applyLevels, interactAt, INTER };
+  window.__mas = { get sons() { return sons; }, SEPARATED, showAll: () => { setCull(''); state.mode = 'orbit'; state.level = 'all'; G.ext.visible = true; showAllFurniture(); applyLevels(); }, vit, startVitrine, exitVitrine, LOOK, setClay, ANIM, GLASS, CONTACT, DBG, feeds, cullState: () => cullKey, scene, nav, setSpeed, moveVisit, tour, SEGS, grass: () => grass, KTX, stars, MODELS, setQuality, floorAt, collide, keys, setMode, teleport, setOrbitView, setHour, renderer, state, P, ROOM, camera, orbit, applyLevels, interactAt, INTER };
   loop();
 }
 const tick = () => new Promise(r => setTimeout(r, 0));
@@ -714,6 +715,16 @@ function collide(x, y, feet) {
 }
 let lastRoom = null, toastT = 0;
 const lastGood = { x: 9, y: 9, feet: 0 }; let badN = 0;
+// où est l'oreille, et sur quoi on marche (pour les sons)
+let sons = null;
+const GROUND = { oak: 'bois', chevron: 'bois', dalle: 'pierre', pierre: 'pierre', tomette: 'pierre', zellige: 'pierre', beton: 'pierre', resine: 'pierre', rubber: 'tapis' };
+const PAVED = [[6, -6, 17, -0.4], [17, -4, 24, -0.4], [0.6, -6.4, 6, -2.2], [-0.4, -1.6, 31.4, -0.4], [13, -18, 27, -8], [24.4, -1.8, 31.4, -0.4], [28, -16, 34, -10]];
+function soundPlace() {
+  const c = camera.position, x = c.x, y = -c.z, walk = state.mode === 'visit' && !state.tour && !state.vit, feet = walk ? P.feet : c.y - 1.62, r = c.y < 7 ? roomAt(x, y, feet + 0.5) : null;
+  let floor = r ? GROUND[r.floor] || 'pierre' : PAVED.some(q => inRect(q, x, y)) ? 'pierre' : y > 12 && x > -9 && x < 14 && y < 20 || y > 12 && x > -7.5 && x < -2.5 ? 'gravier' : 'herbe';
+  if (r && r.id === 'escalier') floor = 'pierre'; else if (r && r.id === 'hall' && feet > 0.15) floor = 'bois';
+  return { x, y, z: c.y, hour: cfg.hour, room: r?.id || null, lv: r ? r.lv : feet < -1 ? -1 : 0, floor, walking: walk };
+}
 function moveVisit(dt) {
   // garde-fou : position invalide (NaN) ou plus de sol sous les pieds plusieurs images de suite -> dernière position valide
   if (!Number.isFinite(P.x + P.y + P.feet + P.yaw + P.pitch) || floorAt(P.x, P.y, P.feet + 0.05) === null) {
@@ -1329,6 +1340,7 @@ function loop() {
   else if (state.mode === 'visit') { moveVisit(dt); if (frame % 4 === 0) drawMini(); }
   else orbit.update();
   if (pendingTour && (MODELS.done >= MODELS.total || clock.elapsedTime > 60) && frame > 30) { pendingTour = false; tour.start(); }
+  sons?.update(dt);
   let moving = false;
   for (const a of ANIM) {
     if (Math.abs(a.target - a.cur) < 1e-3 && !a.v) continue;
@@ -1448,6 +1460,10 @@ function buildUI() {
   $('spdBtn').onclick = () => setSpeed(SPEEDS[(SPEEDS.indexOf(nav.speed) + 1) % SPEEDS.length], true);
   setSpeed(nav.speed);
   $('bobBtn').onclick = () => setBob(!nav.bob);
+  // sons d'ambiance : coupés par défaut, même état pour le bouton de la barre et celui de la visite guidée
+  sons = createSons({ KEY, anims: ANIM, secret: () => LIGHTS.secret, fire: FX.firePos, get: soundPlace });
+  for (const id of ['sonBtn', 'tourSon']) $(id).onclick = e => { e.stopPropagation(); sons.set(!sons.on); };
+  sons.onChange(v => { for (const id of ['sonBtn', 'tourSon']) { $(id).setAttribute('aria-pressed', v); $(id).setAttribute('aria-label', v ? 'Couper le son' : 'Activer le son'); } });
   setBob(nav.bob);
   // heure
   document.querySelectorAll('[data-q]').forEach(b => b.onclick = () => setQuality(b.dataset.q, true));

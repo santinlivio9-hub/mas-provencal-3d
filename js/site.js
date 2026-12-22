@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { MAT, T, rng } from './tex.js';
 import { model, modelInst, modelInstLOD } from './models.js';
 import { B, Bf, C, R, S, lathe, mesh, uvBox, put, compact, instanced, mtx, blob, mergeGeometries, archPath, D2R, puffy, puffyGeo, piping } from './geo.js';
+import { plates, glass, bowl, basket } from './decor.js';
+import { pillow } from './lits.js';
 import { foliage, spread, fruitTree, farOlive, cypress, lavender, shrub, climber, pergolaVine, buildDrive, bollard, northBeds, buildPotager, lounger, parasol, sideTable, causticTex } from './garden.js';
 
 export const SITE = { lights: {} };
@@ -199,15 +201,26 @@ function buildTerrace(G) {
   chairRush(tb, -1.85, 0, 90); chairRush(tb, 1.85, 0, 270);
   for (const x of [-0.6, 0.6]) { lathe(tb, [[0, 0], [0.07, 0.02], [0.08, 0.12], [0.03, 0.22], [0.035, 0.26]], MAT.ceramic, 16, x, 0.79, 0); }
   S(tb, 0.1, MAT.leaf, 0, 0.98, 0, 1.4, 0.7, 1);
+  // chemin de table en lin, dix couverts, saladier et corbeille
+  const ln = B(tb, 3.012, 0.004, 0.4, MAT.linenB, 0, 0.7915, 0); ln.castShadow = false; for (const s of [-1, 1]) { const f = B(tb, 0.004, 0.2, 0.4, MAT.linenB, s * 1.504, 0.692, 0); f.castShadow = false; }
+  const gr = [0xe9e0cf, 0xa9b39c].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.45 }));
+  const couvert = (x, z, r) => { const g = new THREE.Group(); g.position.set(x, 0.79, z); g.rotation.y = r; tb.add(g); plates(g, 1, 0.135, gr[0], 0, 0, 0); plates(g, 1, 0.1, gr[1], 0, 0.009, 0); glass(g, 0.13, 0, -0.15); const n = B(g, 0.07, 0.008, 0.17, MAT.linenW, -0.19, 0.004, 0); n.castShadow = false; };
+  for (let i = 0; i < 4; i++) for (const s of [-1, 1]) couvert(-1.1 + i * 0.73, s * 0.36, s > 0 ? 0 : Math.PI); couvert(-1.33, 0, -Math.PI / 2); couvert(1.33, 0, Math.PI / 2);
+  bowl(tb, 0.15, MAT.ceramic, -0.28, 0.794, 0); for (let i = 0; i < 5; i++) S(tb, 0.034, MAT.tomato, -0.28 + Math.cos(i * 1.26) * 0.065, 0.84, Math.sin(i * 1.26) * 0.065, 1, 0.9, 1, 10);
   compact(tb);
   // salon extérieur
   const lo = new THREE.Group(); T0.add(lo); put(lo, 14.9, -3.3, 0, 90);
   sofa(lo, 2.2, MAT.linenW, MAT.oakFurn, 0, -0.9, 0);
   for (const s of [-1, 1]) { const a = sofa(lo, 0.85, MAT.linenW, MAT.oakFurn, s * 1.55, 0.3, s * -90); }
   Bf(lo, 1.1, 0.35, 0.7, MAT.oakFurn, 0, 0, 0.35);
+  // plateau garni, deux bouts de canapé et coussins de couleur
+  R(lo, 0.5, 0.025, 0.34, 0.012, MAT.oakClair, 0.18, 0.363, 0.35); for (const [x, z] of [[0.05, 0.3], [0.13, 0.42]]) glass(lo, x, 0.376, z); bowl(lo, 0.1, MAT.ceramic, 0.31, 0.376, 0.35);
+  for (const s of [-1, 1]) { C(lo, 0.21, 0.21, 0.025, MAT.oakClair, s * 1.36, 0.4875, -1.0, 32); C(lo, 0.018, 0.018, 0.46, MAT.iron, s * 1.36, 0.245, -1.0, 10); C(lo, 0.15, 0.16, 0.015, MAT.iron, s * 1.36, 0.0075, -1.0, 28); }
+  lathe(lo, [[0, 0], [0.06, 0], [0.085, 0.07], [0.09, 0.13], [0.08, 0.13], [0, 0.11]], MAT.terracotta, 20, -1.36, 0.5, -1.0); S(lo, 0.1, MAT.leaf, -1.36, 0.69, -1.0, 1, 0.8, 1, 10); C(lo, 0.04, 0.04, 0.12, MAT.linenW, 1.36, 0.56, -1.0, 16);
+  for (const [x, m, r] of [[-0.72, MAT.olive, 0.12], [0.7, MAT.terracottaFab || (MAT.terracottaFab = new THREE.MeshStandardMaterial({ map: T.fabric, color: 0xbd8066, roughness: 1 })), -0.1]]) { const c = pillow(0.42, 0.42, 0.15, x * 10 | 0, m); c.position.set(x, 0.79, -0.98); c.rotation.set(-0.32, 0, r); lo.add(c); }
   compact(lo);
   // poteries
-  for (const [x, y, k] of [[6.7, -5.4, 1.1], [16.4, -5.5, 1.0], [7.5, -0.95, 0.9]]) { const g = new THREE.Group(); put(g, x, y, 0, x * 40); T0.add(g); modelInst(g, 'planter_pot_clay', { s: 2.6 * k }); modelInst(g, 'island_tree_02_pot', { s: 0.33 * k, y: 0.46 * k }); }
+  for (const [x, y, k] of [[6.7, -5.4, 1.1], [16.4, -5.5, 1.0], [7.5, -0.95, 0.9], [11.15, -0.8, 0.8], [13.85, -0.8, 0.8]]) { const g = new THREE.Group(); put(g, x, y, 0, x * 40); T0.add(g); modelInst(g, 'planter_pot_clay', { s: 2.6 * k }); modelInst(g, 'island_tree_02_pot', { s: 0.33 * k, y: 0.46 * k }); }
   // lanternes
   for (const x of [-0.7, 0.7]) model(tb, 'Lantern_01', { x, y: 0.79, s: 1.1 });
   for (const [x, y] of [[8.2, -6.6], [14.8, -6.6], [5.6, -0.9]]) { const g = new THREE.Group(); put(g, x, y); T0.add(g); modelInst(g, 'wooden_lantern_01'); }
@@ -281,6 +294,8 @@ function buildPool(G) {
   for (let i = 0; i < 4; i++) { const g = new THREE.Group(); put(g, 15.6 + i * 2.35 + (i > 1 ? 1.1 : 0), -17.35, 0, 180 + (i % 2 ? 4 : -4)); G.ext.add(g); lounger(g, towels[i]); compact(g); }
   const cv = MAT.linenW.clone(); cv.side = THREE.DoubleSide; cv.color.set(0xefe4cf);
   for (const x of [16.78, 22.6]) { const p = new THREE.Group(); put(p, x, -17.75, 0, x * 9); G.ext.add(p); parasol(p, cv, 1.55); compact(p); const t = new THREE.Group(); put(t, x, -16.95, 0, 30); G.ext.add(t); sideTable(t); compact(t); }
+  // grand panier de serviettes roulées entre les transats
+  { const g = new THREE.Group(); put(g, 19.75, -17.3); G.ext.add(g); basket(g, 0, 0, 0.3, 0.5); for (let i = 0; i < 6; i++) { const a = i / 5 * 2 * Math.PI, c = C(g, 0.062, 0.062, 0.42, towels[i % 4], i === 5 ? 0 : Math.cos(a) * 0.16, 0.42, i === 5 ? 0 : Math.sin(a) * 0.16, 14); c.rotation.set(Math.sin(a) * 0.12, 0, -Math.cos(a) * 0.12); } compact(g); }
   // lanternes et bornes le long du bassin, grands pots
   const bo = new THREE.Group(); G.ext.add(bo); for (const [x, y] of [[13.3, -8.4], [20, -7.95], [26.7, -8.4], [13.3, -17.7]]) bollard(bo, x, y); compact(bo);
   for (const [x, y] of [[26.35, -16.7], [13.4, -12.9]]) { const g = new THREE.Group(); put(g, x, y); G.ext.add(g); modelInst(g, 'wooden_lantern_01'); }

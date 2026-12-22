@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { ROOM, OPENINGS, LVZ } from './house.js';
 
 // p : position de la caméra · l : point regardé · v : vitesse d'arrivée (m/s) · hold : pause (s) à l'arrivée
-// cap : légende affichée à partir de ce point · act : action à l'arrivée · cut : coupe franche (fondu) vers ce point
+// dur : durée imposée du trajet (s), à la place de v · cap : légende affichée à partir de ce point · act : action à l'arrivée · cut : coupe franche (fondu) vers ce point
 const sz = y => 3.1 * (11.4 - y) / 3.9;          // hauteur des marches de l'escalier principal
 const cz = y => -2.8 * (y - 8.2) / 3.2;          // hauteur des marches de l'escalier de cave
 const E = 1.62;                                   // hauteur des yeux
@@ -91,19 +91,24 @@ export const KEYS = [
   { p: [18.65, 7.3, 3.1 + E], l: [18.7, 10, 4.2], v: 0.9 },
   { p: [18.7, 8.3, 3.1 + E], l: [17.4, 11.2, 3.9], v: 0.8, cap: 'Lingerie', room: 'linge', hold: 0.6 },     // porte x = 18,7, y = 9
   // ---- sous-sol (pas de rendu des caméras de surveillance pendant la visite guidée)
-  { cut: true, p: [10.4, 7.7, E], l: [10.4, 11, -1.5], cap: 'Escalier de cave' },
-  { p: [10.4, 9.8, cz(9.8) + E], l: [10.4, 12, -1.6], v: 0.6 },
-  { p: [10.4, 11.5, -2.8 + E], l: [12, 11.4, -1.3], v: 0.6 },
-  { p: [11.9, 11.35, -2.8 + E], l: [14, 10.6, -1.5], v: 0.7, cap: 'Cave voûtée' },      // passage x = 11,2, y = 11,5
-  { p: [12.0, 10.55, -2.8 + E], l: [14, 10.6, -1.6], v: 0.6, hold: 2, act: 'secret' },   // casier pivotant
-  { p: [13.3, 10.6, -2.8 + E], l: [16, 10, -1.4], v: 0.7 },
-  { p: [14.7, 10.6, -2.8 + E], l: [17, 9, -1.6], v: 0.7, cap: 'Bunker · salle de garde', room: 'garde' },
-  { p: [16.2, 9.6, -2.8 + E], l: [18.5, 7, -1.5], v: 0.8, hold: 0.7 },
-  { p: [18.5, 8.0, -2.8 + E], l: [18.5, 5, -1.4], v: 0.8 },                      // porte x = 18,5, y = 7
-  { p: [18.5, 6.5, -2.8 + E], l: [22.5, 6.5, -1.3], v: 0.7 },
-  { p: [22.2, 6.5, -2.8 + E], l: [22.5, 4, -1.3], v: 0.8 },                      // porte x = 22,5, y = 6
-  { p: [22.5, 5.5, -2.8 + E], l: [10, 4, -1.4], v: 0.7 },
-  { p: [22.0, 4.4, -2.8 + E], l: [8, 4, -1.3], v: 0.6, cap: 'Pas de tir', hold: 1, act: 'target' },
+  // dur : durée imposée (s) du trajet vers ce point ; 48 s en tout, de la première marche au pas de tir
+  { cut: true, p: [10.4, 7.7, E], l: [10.4, 10.2, -1.5], cap: 'Escalier de cave' },
+  { p: [10.4, 9.6, cz(9.6) + E], l: [10.4, 12, -2.3], dur: 2.7 },
+  { p: [10.4, 11.4, -2.8 + E], l: [12.6, 11.3, -1.6], dur: 2.6 },
+  { p: [11.6, 11.38, -2.8 + E], l: [13.7, 10.2, -1.6], dur: 1.8, cap: 'Cave voûtée', hold: 1.6 },      // passage x = 11,2, y = 11,5
+  { p: [12.45, 11.42, -2.8 + 1.5], l: [12.4, 10.65, -1.85], dur: 2.8, cap: 'Le tonneau et les bouteilles', hold: 1.2 },
+  { p: [12.55, 11.36, -2.8 + E], l: [14, 10.7, -1.75], dur: 1.3, cap: 'Le casier secret', act: 'secret', hold: 3.4 },       // il pivote entièrement avant le départ
+  { p: [14.0, 10.72, -2.8 + E], l: [16.5, 9.8, -1.5], dur: 1.8 },
+  { p: [14.75, 10.6, -2.8 + E], l: [17.6, 9.2, -1.6], dur: 1.0, cap: 'Bunker · salle de garde', hold: 1.7 },
+  { p: [16.75, 9.65, -2.8 + E], l: [18.87, 9.75, -1.5], dur: 2.3, cap: "Mur d'armes", hold: 1.6 },
+  { p: [16.35, 9.5, -2.8 + E], l: [16.1, 11.5, -1.5], dur: 2.1, cap: 'Écrans de surveillance', hold: 1.6 },
+  { p: [16.9, 9.9, -2.8 + E], l: [15.3, 7.5, -1.8], dur: 2.3, cap: 'Couchettes et réserves', hold: 1.6 },
+  { p: [18.45, 8.0, -2.8 + E], l: [18.5, 5, -1.4], dur: 1.6 },                   // porte x = 18,5, y = 7
+  { p: [18.55, 6.5, -2.8 + E], l: [22.5, 6.5, -1.3], dur: 1.0 },
+  { p: [22.2, 6.5, -2.8 + E], l: [22.5, 4, -1.3], dur: 1.7 },                    // porte x = 22,5, y = 6
+  { p: [22.6, 5.4, -2.8 + E], l: [16, 4, -1.5], dur: 0.9 },
+  { p: [22.9, 4.5, -2.8 + E], l: [14, 4, -1.5], dur: 1.5, cap: 'Pas de tir', hold: 2.4 },
+  { p: [21.9, 4.05, -2.8 + E], l: [7, 4, -1.4], dur: 2.0, cap: 'Vers la cible', act: 'target', hold: 3.2 },
   // ---- fin dehors : l'heure glisse de 17 h 30 à 20 h 30
   { cut: true, p: [-1, -24, 2.0], l: [12, 4, 3], cap: 'Coucher de soleil', sunset: true },
   { p: [8, -28, 4.5], l: [12, 3, 3], v: 0.9 },
@@ -176,7 +181,7 @@ export function createTour(ctx) {
         const easeIn = i === 1 || !!prev.hold, easeOut = i === sh.length - 1 || !!k.hold;
         const f = easeIn && easeOut ? 1.5 : easeIn || easeOut ? 1.35 : 1;
         const pace = shots[s][0].sunset ? PACE.sunset : (k.p[2] > 6 || prev.p[2] > 6) ? PACE.air : PACE.ground;
-        const dur = Math.max(0.4, d / ((k.v || 1) * pace)) * f;
+        const dur = k.dur || Math.max(0.4, d / ((k.v || 1) * pace)) * f;
         segs.push({ s, i, t0: T, dur, easeIn, easeOut, k }); T += dur;
       }
       if (k.hold) { const hd = k.hold * PACE.hold; segs.push({ s, i, t0: T, dur: hd, still: true, k: null }); T += hd; }

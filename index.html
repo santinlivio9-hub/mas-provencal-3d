@@ -45,6 +45,7 @@
   <button class="db" data-sheet="shRooms" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect width="7" height="7" x="3" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="14" rx="1.5"/><rect width="7" height="7" x="3" y="14" rx="1.5"/></svg><span>Pièces</span></button>
   <button id="tourBtn" class="pri"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5Z"/></svg><span>Visite guidée</span></button>
   <button class="db" data-sheet="shTime" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg><span>Heure</span></button>
+  <button id="sonBtn" class="db son" aria-pressed="false" aria-label="Activer le son"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6.5 9H3v6h3.5L11 19z"/><path class="on" d="M15.5 8.8a4.5 4.5 0 0 1 0 6.4"/><path class="on" d="M18.4 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="m16 9.5 5 5"/><path class="off" d="m21 9.5-5 5"/></svg><span>Son</span></button>
   <button class="db" data-sheet="shSet" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4h-7"/><path d="M10 4H3"/><path d="M21 12h-9"/><path d="M8 12H3"/><path d="M21 20h-5"/><path d="M12 20H3"/><path d="M14 2v4"/><path d="M8 10v4"/><path d="M16 18v4"/></svg><span>Réglages</span></button>
 </nav>
 
@@ -115,6 +116,7 @@
     <div class="tb">
       <button id="tourPause" class="pill" aria-label="Pause"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></svg><span class="lb">Pause</span></button>
       <button id="tourAgain" class="pill" hidden aria-label="Revoir"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg><span class="lb">Revoir</span></button>
+      <button id="tourSon" class="pill son" aria-pressed="false" aria-label="Activer le son"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6.5 9H3v6h3.5L11 19z"/><path class="on" d="M15.5 8.8a4.5 4.5 0 0 1 0 6.4"/><path class="on" d="M18.4 6a8.5 8.5 0 0 1 0 12"/><path class="off" d="m16 9.5 5 5"/><path class="off" d="m21 9.5-5 5"/></svg></button>
       <button id="tourSkip" class="pill" aria-label="Passer à la pièce suivante"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5v15l10-7.5z"/><path d="M19 5v14"/></svg><span class="lb">Passer</span></button>
       <button id="tourQuit" class="pill" aria-label="Quitter la visite"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg><span class="lb">Quitter</span></button>
     </div>
