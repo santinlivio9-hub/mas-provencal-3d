@@ -28,6 +28,7 @@ function prepare(g, name) {
     o.castShadow = true; o.receiveShadow = true;
     const m = o.material;
     if (/^island_tree/.test(name) && m && (m.alphaTest > 0 || m.transparent)) { m.color.setRGB(1.9, 1.95, 1.6); m.roughness = 0.8; }   // feuillage d'olivier argenté
+    if (name === 'service_pistol' && m) { m.onBeforeCompile = q => { q.fragmentShader = q.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb = vec3( dot( diffuseColor.rgb, vec3( 0.3, 0.55, 0.15 ) ) ) * vec3( 1.0, 0.9, 0.8 );'); }; m.customProgramCacheKey = () => 'poignee'; }   // plaquettes bleues -> sombres
     if (m) {
       m.envMapIntensity = /peinture|vitre|chrome|jante/.test(m.name) ? 1.5 : 0.8; if (m.transparent && m.opacity > 0.98) m.transparent = false;
       // la transmission (KHR_materials_transmission) oblige Three à redessiner toute la scène opaque une 2e fois :

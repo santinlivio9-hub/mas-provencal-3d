@@ -28,6 +28,7 @@ function albedo(m) {
 }
 function skipMat(m, skip) {
   if (!m || skip.has(m)) return true;
+  if (m.name === 'feuillage' || (m.alphaTest > 0 && m.map)) return true;      // cartes de feuillage : un plan opaque ferait trop d'ombre
   if (m.isMeshBasicMaterial || m.isShaderMaterial || m.isPointsMaterial || m.isLineBasicMaterial || m.isSpriteMaterial) return true;
   if (m.transparent && m.opacity < 0.95) return true;
   if (m.transmission > 0) return true;

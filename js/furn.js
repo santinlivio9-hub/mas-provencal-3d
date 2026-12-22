@@ -5,6 +5,7 @@ import { model, modelInst, modelLOD, modelRoom, MODELS } from './models.js';
 import { B, Bf, C, R, S, lathe, ext, mesh, uvBox, archShape, put, compact, D2R, clothGeo, mergeGeometries } from './geo.js';
 import { ROOM, ROOMS, LVZ, INTER, ANIM, under, OPENINGS } from './house.js';
 import { sofa, chairRush, pot } from './site.js';
+import { buildBunker } from './bunker.js';
 import { decorate, dishes, flacons } from './decor.js';
 
 export const ITEMS = [];
@@ -144,7 +145,7 @@ function desk(g, w, d = 0.7, mat = MAT.oakFurn) {
   for (const s of [-1, 1]) { Bf(g, 0.06, 0.73, d - 0.1, mat, s * (w / 2 - 0.08), 0, 0); }
   B(g, w - 0.2, 0.06, 0.04, mat, 0, 0.3, -d / 2 + 0.1);
 }
-function officeChair(g) {
+export function officeChair(g) {
   for (let i = 0; i < 5; i++) { const a = i / 5 * 6.28, l = B(g, 0.32, 0.04, 0.05, MAT.black, Math.cos(a) * 0.16, 0.06, Math.sin(a) * 0.16); l.rotation.y = -a; S(g, 0.03, MAT.black, Math.cos(a) * 0.32, 0.03, Math.sin(a) * 0.32, 1, 1, 1, 6); }
   C(g, 0.025, 0.025, 0.38, MAT.chrome, 0, 0.27, 0, 8);
   R(g, 0.5, 0.08, 0.48, 0.03, MAT.matBlack, 0, 0.48, 0);
@@ -466,57 +467,6 @@ function metalShelving(g, w, h, boxMats) {
 }
 
 // ---------- sous-sol ----------
-function rifle(g, x, y, z, long = true) {
-  const r = new THREE.Group(); r.position.set(x, y, z); g.add(r);
-  const L = long ? 1.05 : 0.9;
-  B(r, 0.04, 0.32, 0.05, MAT.gunWood, 0, 0.16, 0).rotation.x = 0.06;              // crosse
-  B(r, 0.05, 0.34, 0.06, MAT.gunMetal, 0, 0.47, 0.01);                              // boîtier
-  B(r, 0.035, 0.12, 0.05, MAT.gunMetal, 0, 0.5, 0.06);                              // chargeur
-  B(r, 0.04, 0.22, 0.05, MAT.gunWood, 0, 0.75, 0.0);                                // garde-main
-  C(r, 0.012, 0.012, L - 0.6, MAT.gunMetal, 0, 0.6 + (L - 0.6) / 2 + 0.25, 0, 8);   // canon
-  C(r, 0.017, 0.017, 0.12, MAT.gunMetal, 0, 0.7, -0.035, 8);                         // lunette
-}
-function pistol(g, x, y, z) {
-  const p = new THREE.Group(); p.position.set(x, y, z); g.add(p);
-  B(p, 0.2, 0.04, 0.035, MAT.gunMetal, 0, 0.06, 0);
-  const gr = B(p, 0.035, 0.1, 0.03, MAT.black, -0.07, 0.0, 0); gr.rotation.z = -0.25;
-}
-function gunWall(g) {
-  B(g, 2.6, 1.7, 0.04, MAT.oakDark, 0, 1.35, -0.02);
-  Bf(g, 2.5, 0.06, 0.16, MAT.oakFurn, 0, 0.5, 0.06);
-  B(g, 2.5, 0.06, 0.06, MAT.oakFurn, 0, 1.75, 0.05);
-  for (let i = 0; i < 8; i++) rifle(g, -1.1 + i * 0.315, 0.56, 0.06, i % 3 !== 1);
-  B(g, 2.5, 0.35, 0.02, MAT.peg, 0, 2.0, 0.0);
-  for (let i = 0; i < 5; i++) pistol(g, -0.9 + i * 0.45, 2.0, 0.04);
-  for (let i = 0; i < 3; i++) Bf(g, 0.3, 0.16, 0.2, MAT.olive_drab, -0.6 + i * 0.6, 0.0, 0.1);
-}
-function secDesk(g) {
-  desk(g, 2.2, 0.75, MAT.oakFurn);
-  B(g, 0.45, 0.02, 0.15, MAT.black, 0, 0.768, 0.1);
-  for (let i = 0; i < 4; i++) {
-    const x = (i % 2 ? 0.36 : -0.36), y = i < 2 ? 1.22 : 1.65;
-    B(g, 0.7, 0.42, 0.03, MAT.black, x, y, -0.3);
-    const s = mesh(new THREE.PlaneGeometry(0.67, 0.38), MAT.screenOff, false); s.position.set(x, y, -0.281); s.userData.keep = true; g.add(s); FX.screens.push(s);
-  }
-  B(g, 0.06, 1.0, 0.04, MAT.steel, 0, 1.27, -0.345); for (const y of [1.22, 1.65]) B(g, 1.2, 0.05, 0.03, MAT.steel, 0, y, -0.33);
-  Bf(g, 0.3, 0.12, 0.22, MAT.olive_drab, 0.85, 0.77, -0.1);
-  C(g, 0.006, 0.006, 0.35, MAT.black, 0.95, 1.06, -0.15, 4);
-  B(g, 0.08, 0.008, 0.02, MAT.led, 0.75, 0.85, 0.02);
-}
-function bunk(g) {
-  for (const [a, b] of [[-0.48, -1.0], [0.48, -1.0], [-0.48, 1.0], [0.48, 1.0]]) Bf(g, 0.05, 1.75, 0.05, MAT.steel, a, 0, b);
-  for (const y of [0.35, 1.3]) { Bf(g, 1.0, 0.05, 2.05, MAT.steel, 0, y, 0); R(g, 0.9, 0.14, 1.95, 0.04, MAT.white, 0, y + 0.12, 0); R(g, 0.92, 0.05, 1.3, 0.02, MAT.olive_drab, 0, y + 0.21, 0.3); R(g, 0.5, 0.1, 0.32, 0.04, MAT.linenW, 0, y + 0.24, -0.75); }
-  for (let i = 0; i < 4; i++) B(g, 0.03, 0.025, 0.34, MAT.steel, 0.5, 0.45 + i * 0.25, 0.83);
-}
-function supplies(g) {
-  metalShelving(g, 2.4, 1.9, [MAT.cardboard, MAT.olive_drab, MAT.cardboard]);
-  const bg = new THREE.CylinderGeometry(0.045, 0.045, 0.3, 10);
-  const ms = [];
-  for (let i = 0; i < 4; i++) for (let j = 0; j < 6; j++) ms.push(new THREE.Matrix4().makeTranslation(-1.1 + i * 0.1, 0.28, -0.15 + j * 0.065));
-  const im = new THREE.InstancedMesh(bg, MAT.waterBottle, ms.length); ms.forEach((m, i) => im.setMatrixAt(i, m)); im.userData.keep = true; g.add(im);
-  const im2 = im.clone(); im2.position.x = 0.5; im2.userData.keep = true; g.add(im2);
-}
-function medkit(g) { B(g, 0.4, 0.3, 0.14, MAT.red, 0, 1.5, 0.07); B(g, 0.2, 0.05, 0.01, MAT.white, 0, 1.5, 0.145); B(g, 0.05, 0.2, 0.01, MAT.white, 0, 1.5, 0.145); }
 
 // ---------- cheminée du salon ----------
 function fireplace(g, wallMat) {
@@ -761,41 +711,7 @@ export function buildFurniture(G) {
   item('cave', 'table-degustation', 12.4, 10.7, 0, g => { model(g, 'wine_barrel_01', { s: 1.2 }); model(g, 'wine_bottles_01', { x: -0.24, z: -0.12, y: 1.004, s: 0.75 }); model(g, 'wooden_candlestick', { x: -0.22, y: 1.004, z: 0.12 }); for (const s of [-1, 1]) lathe(g, [[0, 0], [0.035, 0], [0.006, 0.01], [0.006, 0.09], [0.04, 0.12], [0.045, 0.2], [0, 0.15]], MAT.glass, 14, 0.06 + s * 0.09, 1.004, 0.14); C(g, 0.012, 0.012, 0.1, MAT.white, -0.22, 1.26, 0.12, 8); S(g, 0.009, MAT.bulb, -0.22, 1.32, 0.12, 1, 1.8, 1, 6); });
   for (const x of [11.85, 12.95]) item('cave', 'tabouret', x, 10.7, x < 12.4 ? 90 : 270, g => { C(g, 0.18, 0.18, 0.05, MAT.cognac, 0, 0.75, 0, 16); for (let i = 0; i < 3; i++) { const l = B(g, 0.03, 0.75, 0.03, MAT.iron, Math.cos(i * 2.1) * 0.13, 0.37, Math.sin(i * 2.1) * 0.13); } });
   FX.always.push({ p: [12.4, 10.7, -1.0], c: 0xffb060, i: 5, d: 6 });
-  item('garde', 'ratelier', 18.85, 9.6, 270, gunWall, { fixed: true });
-  item('garde', 'poste-video', 16.6, 11.6, 0, secDesk, { fixed: true });
-  item('garde', 'chaise', 16.6, 10.9, 180, officeChair);
-  item('garde', 'couchettes', 14.58, 8.15, 0, bunk);
-  item('garde', 'reserves', 16.4, 7.3, 180, supplies);
-  item('garde', 'trousse-secours', 14.05, 9.6, 90, medkit, { fixed: true });
-  item('garde', 'caisses', 17.6, 7.5, 0, g => { model(g, 'wooden_military_crate'); model(g, 'wooden_military_crate', { y: 0.47, ry: 0.06 }); });
-  item('garde', 'radio', 16.4, 9.2, 0, g => { model(g, 'vintage_radio_transceiver', { y: 0.78, s: 0.8 }); model(g, 'medical_box', { x: -0.25, y: 0.78, z: 0.15, s: 0.6 }); }, { fixed: true });
-  item('garde', 'jerrican', 15.4, 8.8, 0, g => model(g, 'metal_jerrycan'));
-  item('garde', 'table', 16.4, 9.2, 0, g => { Bf(g, 1.0, 0.04, 0.7, MAT.oakFurn, 0, 0.74, 0); for (const s of [-1, 1]) for (const t of [-1, 1]) Bf(g, 0.04, 0.74, 0.04, MAT.steel, s * 0.45, 0, t * 0.3); });
-  item('garde', 'led', 16.5, 9.5, 0, g => { for (const x of [-2.2, 2.2]) B(g, 0.03, 0.02, 4.6, MAT.led, x, 2.45, 0); for (const z of [-2.2, 2.2]) B(g, 4.6, 0.02, 0.03, MAT.led, 0, 2.45, z); }, { fixed: true });
-  FX.always.push({ p: [16.5, 9.5, -0.6], c: 0xeef4ff, i: 9, d: 10 });
-  item('sas', 'casques', 20.5, 6.92, 0, g => { B(g, 1.2, 0.06, 0.04, MAT.oakFurn, 0, 1.6, 0); for (let i = 0; i < 4; i++) { const c = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.02, 6, 14, Math.PI), MAT.black); c.position.set(-0.45 + i * 0.3, 1.5, 0.06); g.add(c); } });
-  // pas de tir
-  item('tir', 'postes', 21.6, 4.0, 270, g => {
-    for (const z of [-1, 1]) { Bf(g, 1.1, 0.05, 0.6, MAT.oakFurn, z * 1.0, 1.0, -0.4); Bf(g, 1.0, 1.0, 0.04, MAT.oakFurn, z * 1.0, 0, -0.66); Bf(g, 0.3, 0.1, 0.2, MAT.black, z * 1.0 + 0.3, 1.05, -0.4); }
-    Bf(g, 0.06, 2.2, 1.6, MAT.slats, 0, 0, 0.2);
-    B(g, 4.0, 0.02, 0.05, MAT.led, 0, 2.4, -0.2);
-  }, { fixed: true });
-  item('tir', 'pare-balles', 6.35, 4.0, 90, g => { for (let i = 0; i < 4; i++) { const p = B(g, 3.9, 0.6, 0.04, MAT.steel, 0, 0.35 + i * 0.6, 0.15); p.rotation.x = -0.6; } Bf(g, 3.9, 2.5, 0.25, MAT.black, 0, 0, -0.15); }, { fixed: true });
-  item('tir', 'baffles', 15, 4, 0, g => { for (let x = -7; x <= 5; x += 1.5) { const b = B(g, 0.06, 0.5, 3.9, MAT.slats, x, 2.25, 0); b.rotation.z = 0.5; } for (const y of [-1.0, 1.0]) B(g, 13, 0.02, 0.04, MAT.led, -1, 2.47, y); }, { fixed: true });
-  FX.always.push({ p: [21.0, 4.0, -0.7], c: 0xeef4ff, i: 7, d: 10 }, { p: [12, 4.0, -0.7], c: 0xeef4ff, i: 5, d: 10 });
-  // cibles motorisées (clic : 15 m <-> 7 m)
-  for (const y of [3.0, 5.0]) {
-    B(ROOM.tir.fg, 14.5, 0.04, 0.06, MAT.steel, 13.8, LVZ[-1] + 2.42, -y);
-    const car = new THREE.Group(); car.userData.keep = true; ROOM.tir.fg.add(car);
-    car.position.set(6.8, LVZ[-1], -y);
-    B(car, 0.1, 0.06, 0.1, MAT.black, 0, 2.36, 0);
-    C(car, 0.006, 0.006, 0.9, MAT.steel, 0, 1.9, 0, 4);
-    const t = mesh(new THREE.PlaneGeometry(0.5, 0.5), MAT.target, false); t.position.set(0, 1.25, 0); t.rotation.y = Math.PI / 2; car.add(t);
-    const st = { o: car, prop: 'x', target: 6.8, cur: 6.8, open: false, speed: 1.6 };
-    ANIM.push(st);
-    const toggle = () => { st.open = !st.open; st.target = st.open ? 14.3 : 6.8; };
-    car.traverse(m => { if (m.isMesh) { m.userData.interact = toggle; m.userData.label = 'Cible (15 m / 7 m)'; INTER.push(m); } });
-  }
+  buildBunker();
   decorate();
   sheers(['salon', 'chambre', 'ch1', 'ch2', 'ch3', 'invite', 'gym']);
   // spots encastrés (allumés le soir avec les lampes) : cuisine entre les poutres, couloir, rampant du salon

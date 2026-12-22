@@ -10,9 +10,11 @@ const BASE = process.env.BASE || 'http://localhost:8000';
 const OUT = join(dirname(fileURLToPath(import.meta.url)), 'out');
 mkdirSync(OUT, { recursive: true });
 const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
-const page = await (await browser.newContext({ viewport: { width: 800, height: 600 } })).newPage();
+const page = await (await browser.newContext({ viewport: { width: 96, height: 72 } })).newPage();
 page.on('pageerror', e => console.error('page :', e.message));
 await page.goto(BASE + '/?bake=export&ktx2=0&intro=0&lm=0');
+await page.waitForFunction(() => window.__mas, null, { timeout: 200000 });
+await page.evaluate(() => { __mas.DBG.pause = true; });      // pas de rendu pendant l'attente des modèles
 await page.waitForFunction(() => window.__bakeExport && window.__mas && __mas.MODELS.done >= __mas.MODELS.total, null, { timeout: 600000 });
 await page.waitForTimeout(1500);
 const t0 = Date.now();

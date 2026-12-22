@@ -1,5 +1,6 @@
 // Mas provençal 3D — moteur principal
 import * as THREE from 'three';
+import { CAMS } from './bunker.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -944,18 +945,17 @@ function walkTo(h) {
 // (jamais dans l'escalier ni pendant la visite guidée) ; les oliviers détaillés (calque 2) n'y sont jamais rendus
 const feeds = [];
 function setupFeeds() {
-  const spots = [[-5, 39, 3.2, 180, -0.25], [6.4, -6.4, 2.8, 70, -0.2], [27, -19.5, 3, 315, -0.25], [12, 17.5, 3.2, 230, -0.3]];
-  FX.screens.forEach((s, i) => {
-    const rt = new THREE.WebGLRenderTarget(256, 144, { colorSpace: THREE.SRGBColorSpace });
-    const cam = new THREE.PerspectiveCamera(70, 16 / 9, 0.1, 400); cam.rotation.order = 'YXZ';
-    const [x, y, z, yaw, pitch] = spots[i % 4];
-    cam.position.set(x, z, -y); cam.rotation.set(pitch, -yaw * D2R, 0); cam.updateMatrixWorld();
-    s.material = new THREE.MeshBasicMaterial({ map: rt.texture, color: 0xd8e8d8 });
-    feeds.push({ rt, cam, n: 0 });
+  CAMS.forEach((c, i) => {
+    const k = i ? 1 : 2, rt = new THREE.WebGLRenderTarget(320 * k, 180 * k, { type: THREE.HalfFloatType });
+    const cam = new THREE.PerspectiveCamera(c.fov, 16 / 9, 0.1, 400);
+    cam.position.set(c.p[0], c.p[2], -c.p[1]); cam.lookAt(c.t[0], c.t[2], -c.t[1]); cam.updateMatrixWorld();
+    feeds.push({ rt, cam, n: 0, key: '' });
   });
+  FX.screens.forEach(s => { s.material = new THREE.MeshBasicMaterial({ map: feeds[s.userData.cam || 0].rt.texture }); });
 }
-let feedI = 0, frame = 0, feedT = 0;
+let frame = 0, feedT = 0;
 function renderFeedSet(list) {
+  const cut = shellCut; if (cut) setShells(null);      // la façade entière, même quand le tri par pièce l'a masquée
   const keys = ['ext', 'et', 'roof', 'rdc', 'ceil0'], vis = keys.map(k => G[k].visible), sv = sky.visible, ssv = G.ss.visible, csv = G.ceilSS.visible;
   for (const k of keys) G[k].visible = true; sky.visible = true; G.ss.visible = G.ceilSS.visible = false;
   FX.screens.forEach(m => m.visible = false);
@@ -963,11 +963,14 @@ function renderFeedSet(list) {
   FX.screens.forEach(m => m.visible = true);
   keys.forEach((k, i) => G[k].visible = vis[i]); sky.visible = sv; G.ss.visible = ssv; G.ceilSS.visible = csv;
   renderer.setRenderTarget(null);
+  if (cut) cullFurniture();
 }
+// images fixes : recalculées une seule fois chacune en salle de garde, si l'heure a changé ou si des modèles sont arrivés depuis
 function renderFeeds(dt) {
   if (!feeds.length || state.tour || state.mode !== 'visit' || cullKey !== 'ss' || lastRoom?.id !== 'garde') { feedT = 0; return; }
-  feedT += dt; if (feedT < 5) return; feedT = 0;
-  renderFeedSet([feeds[feedI++ % feeds.length]]);
+  feedT += dt; if (feedT < 0.25) return; feedT = 0;
+  const key = cfg.hour.toFixed(1) + '|' + MODELS.done, f = feeds.find(q => q.key !== key);
+  if (f) { f.key = key; renderFeedSet([f]); }
 }
 
 // ---------- préchauffage : shaders, textures, sous-sol ----------
