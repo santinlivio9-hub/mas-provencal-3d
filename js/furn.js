@@ -1,7 +1,7 @@
 // Mobilier de chaque pièce (procédural). Repère local : avant = +Z, sol = y 0.
 import * as THREE from 'three';
 import { MAT, T, pbr } from './tex.js';
-import { model, modelInst, modelRoom, MODELS } from './models.js';
+import { model, modelInst, modelLOD, modelRoom, MODELS } from './models.js';
 import { B, Bf, C, R, S, lathe, ext, mesh, uvBox, archShape, put, compact, D2R, clothGeo, mergeGeometries } from './geo.js';
 import { ROOM, ROOMS, LVZ, INTER, ANIM, under, OPENINGS } from './house.js';
 import { sofa, chairRush, pot } from './site.js';
@@ -383,46 +383,60 @@ function rower(g) {
 }
 
 // ---------- véhicules ----------
-function coupe(g) {
-  // silhouette latérale (avant vers +Z) : long capot, poupe courte
-  const p = [[0, 0.3], [0.12, 0.58], [0.45, 0.68], [1.45, 0.8], [1.75, 0.82], [2.55, 1.22], [3.25, 1.2], [3.95, 0.98], [4.38, 0.9], [4.43, 0.6], [4.4, 0.32], [4.2, 0.24], [0.2, 0.24]];
-  const sh = new THREE.Shape(p.map(([a, b]) => new THREE.Vector2(a - 2.2, b)));
-  const body = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 1.7, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.06, bevelSegments: 3, curveSegments: 8 }), MAT.carBody);
-  body.rotation.y = Math.PI / 2; body.position.set(-0.85, 0.05, 0); body.castShadow = true; g.add(body);
-  // vitrage
-  const gl = new THREE.Shape([[1.8, 0.84], [2.55, 1.18], [3.2, 1.16], [3.85, 0.97], [1.8, 0.86]].map(([a, b]) => new THREE.Vector2(a - 2.2, b)));
-  const gm = new THREE.Mesh(new THREE.ExtrudeGeometry(gl, { depth: 1.5, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 2 }), MAT.carGlass);
-  gm.rotation.y = Math.PI / 2; gm.position.set(-0.75, 0.07, 0); g.add(gm);
-  for (const [z, s] of [[1.45, 1], [-1.25, 1]]) for (const x of [-0.82, 0.82]) {
-    const w = C(g, 0.33, 0.33, 0.26, MAT.tire, x, 0.33, z, 24); w.rotation.z = Math.PI / 2;
-    const rm = C(g, 0.22, 0.22, 0.27, MAT.rim, x, 0.33, z, 10); rm.rotation.z = Math.PI / 2;
-  }
-  for (const s of [-1, 1]) { B(g, 0.32, 0.06, 0.12, MAT.lightW, s * 0.55, 0.62, 2.18); B(g, 0.35, 0.07, 0.05, MAT.red, s * 0.55, 0.88, -2.2); }
+// pneu arrondi à crampons + jante
+function atvWheel(g, x, y, z, r, w) {
+  const t = new THREE.Group(); t.position.set(x, y, z); t.rotation.z = Math.PI / 2; g.add(t); const h = w / 2;
+  lathe(t, [[r * 0.5, -h * 0.8], [r * 0.72, -h], [r * 0.9, -h * 0.92], [r, -h * 0.6], [r * 1.0, 0], [r, h * 0.6], [r * 0.9, h * 0.92], [r * 0.72, h], [r * 0.5, h * 0.8], [r * 0.5, -h * 0.8]], MAT.tire, 28, 0, 0, 0);
+  for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; for (const s of [-1, 1]) { const b = B(t, 0.03, w * 0.42, 0.045, MAT.tire, Math.cos(a + s * 0.1) * r * 0.985, s * w * 0.25, -Math.sin(a + s * 0.1) * r * 0.985); b.rotation.y = a + s * 0.1; } }
+  lathe(t, [[0, h * 0.3], [r * 0.2, h * 0.35], [r * 0.42, h * 0.55], [r * 0.52, h * 0.82], [r * 0.54, h * 0.8], [r * 0.5, -h * 0.8], [0, -h * 0.5]], MAT.rim, 24, 0, 0, 0);
 }
-function landy(g) {
-  // 4x4 carré type Defender générique
-  const body = MAT.carGreen;
-  Bf(g, 1.8, 0.95, 4.3, body, 0, 0.45, 0);
-  Bf(g, 1.74, 0.75, 2.6, body, 0, 1.4, -0.55);
-  Bf(g, 1.64, 0.5, 2.5, MAT.carGlass, 0, 1.52, -0.52);
-  Bf(g, 1.78, 0.06, 2.66, MAT.white, 0, 2.15, -0.55);
-  Bf(g, 1.84, 0.2, 0.1, MAT.black, 0, 0.42, 2.17);
-  B(g, 1.4, 0.3, 0.04, MAT.black, 0, 1.05, 2.16);
-  for (const s of [-1, 1]) { C(g, 0.11, 0.11, 0.04, MAT.lightW, s * 0.6, 1.05, 2.17, 16).rotation.x = Math.PI / 2; }
-  for (const z of [1.35, -1.35]) for (const x of [-0.82, 0.82]) {
-    const w = C(g, 0.4, 0.4, 0.3, MAT.tire, x, 0.4, z, 24); w.rotation.z = Math.PI / 2;
-    const rm = C(g, 0.24, 0.24, 0.31, MAT.matBlack, x, 0.4, z, 8); rm.rotation.z = Math.PI / 2;
-    Bf(g, 0.12, 0.08, 1.0, MAT.black, x * 1.12, 0.82, z);
-  }
-  const sp = C(g, 0.38, 0.38, 0.25, MAT.tire, 0, 1.2, -2.3, 24); sp.rotation.x = Math.PI / 2;
+// carrosserie arrondie : profil (z, y) extrudé en largeur puis biseauté
+function shell(g, pts, w, mat, bev = 0.03) {
+  const sh = new THREE.Shape(); sh.moveTo(...pts[0]); sh.splineThru(pts.slice(1).map(p => new THREE.Vector2(...p)));
+  const m = mesh(new THREE.ExtrudeGeometry(sh, { depth: w - 2 * bev, bevelEnabled: true, bevelSize: bev, bevelThickness: bev, bevelSegments: 4, curveSegments: 20 }), mat);
+  m.rotation.y = -Math.PI / 2; m.position.x = w / 2 - bev; g.add(m); return m;
 }
+// quad sportif (repli de quad.glb) : garde-boue galbés, selle, réservoir, triangles de suspension, amortisseurs
 function quad(g) {
-  R(g, 0.34, 0.48, 1.5, 0.08, MAT.matBlack, 0, 0.5, 0);
-  for (const z of [0.6, -0.6]) { const a = C(g, 0.03, 0.03, 0.9, MAT.steel, 0, 0.3, z, 8); a.rotation.z = Math.PI / 2; for (const s of [-1, 1]) { const d = B(g, 0.05, 0.42, 0.05, MAT.steel, s * 0.27, 0.5, z); d.rotation.z = s * 0.45; } }
-  R(g, 0.4, 0.15, 0.7, 0.05, MAT.black, 0, 0.8, -0.1);
-  R(g, 1.0, 0.12, 0.6, 0.04, MAT.red, 0, 0.78, 0.6); R(g, 1.0, 0.12, 0.5, 0.04, MAT.red, 0, 0.78, -0.65);
-  C(g, 0.02, 0.02, 0.3, MAT.chrome, 0, 0.87, 0.45, 8); const hb = C(g, 0.02, 0.02, 0.8, MAT.chrome, 0, 1.0, 0.45, 8); hb.rotation.z = Math.PI / 2;
-  for (const z of [0.6, -0.6]) for (const x of [-0.5, 0.5]) { const w = C(g, 0.28, 0.28, 0.24, MAT.tire, x, 0.28, z, 18); w.rotation.z = Math.PI / 2; }
+  const red = MAT.quadRed || (MAT.quadRed = new THREE.MeshPhysicalMaterial({ color: 0x9c1410, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.08 }));
+  for (const x of [-0.42, 0.42]) { atvWheel(g, x, 0.27, 0.62, 0.27, 0.18); atvWheel(g, x, 0.26, -0.6, 0.26, 0.26); }
+  R(g, 0.26, 0.34, 1.15, 0.07, MAT.matBlack, 0, 0.42, 0.02);                                              // moteur et cadre
+  { const a = C(g, 0.025, 0.025, 0.7, MAT.steel, 0, 0.26, -0.6, 10); a.rotation.z = Math.PI / 2; const r = R(g, 0.09, 0.08, 0.5, 0.03, MAT.steel, 0, 0.29, -0.42); r.rotation.x = -0.1; }
+  for (const s of [-1, 1]) {
+    for (const y of [0.25, 0.36]) { const b = C(g, 0.013, 0.013, 0.34, MAT.steel, s * 0.22, y + 0.01, 0.62, 8); b.rotation.z = Math.PI / 2 - s * 0.08; }
+    const d = C(g, 0.028, 0.028, 0.34, MAT.brass, s * 0.21, 0.47, 0.6, 12); d.rotation.z = s * 0.42;       // amortisseur
+    const f = shell(g, [[0.34, 0.6], [0.45, 0.68], [0.64, 0.7], [0.84, 0.62], [0.92, 0.52], [0.84, 0.56], [0.64, 0.64], [0.46, 0.62], [0.34, 0.6]], 0.24, red, 0.012); f.position.x += s * 0.36; f.rotation.z = -s * 0.06;
+    const h = shell(g, [[-0.28, 0.62], [-0.45, 0.7], [-0.65, 0.71], [-0.88, 0.63], [-0.92, 0.6], [-0.65, 0.65], [-0.45, 0.63], [-0.28, 0.62]], 0.3, red, 0.012); h.position.x += s * 0.34; h.rotation.z = -s * 0.05;
+    const fr = R(g, 0.16, 0.025, 0.62, 0.01, MAT.steel, s * 0.27, 0.3, 0.02); fr.castShadow = false;       // repose-pied
+    S(g, 0.055, MAT.lightW, s * 0.11, 0.62, 0.9, 1, 0.7, 0.5, 14);
+  }
+  shell(g, [[0.2, 0.55], [0.3, 0.72], [0.62, 0.72], [0.92, 0.6], [0.95, 0.52], [0.7, 0.5], [0.4, 0.5], [0.2, 0.55]], 0.34, red, 0.05);   // capot
+  shell(g, [[0.36, 0.6], [0.32, 0.78], [0.18, 0.84], [0.0, 0.78], [-0.05, 0.64], [0.1, 0.56], [0.36, 0.6]], 0.26, red, 0.06);           // réservoir
+  shell(g, [[0.04, 0.66], [0.0, 0.77], [-0.25, 0.75], [-0.6, 0.8], [-0.8, 0.79], [-0.78, 0.7], [-0.4, 0.62], [0.04, 0.66]], 0.28, MAT.black, 0.05);   // selle
+  { const c = C(g, 0.02, 0.022, 0.34, MAT.steel, 0, 0.84, 0.38, 12); c.rotation.x = -0.35; const hb = C(g, 0.013, 0.013, 0.74, MAT.steel, 0, 0.99, 0.32, 10); hb.rotation.z = Math.PI / 2; R(g, 0.18, 0.05, 0.05, 0.02, MAT.matBlack, 0, 1.0, 0.32); for (const s of [-1, 1]) { const p = C(g, 0.019, 0.019, 0.13, MAT.tire, s * 0.32, 0.99, 0.32, 12); p.rotation.z = Math.PI / 2; const l = C(g, 0.005, 0.005, 0.14, MAT.chrome, s * 0.3, 0.985, 0.37, 6); l.rotation.z = Math.PI / 2 - s * 0.15; const q = B(g, 0.012, 0.012, 0.06, MAT.chrome, s * 0.235, 0.988, 0.345); q.castShadow = false; } }
+  { const e = C(g, 0.05, 0.045, 0.42, MAT.chrome, 0.16, 0.55, -0.62, 16); e.rotation.x = Math.PI / 2 - 0.12; const t = C(g, 0.018, 0.018, 0.5, MAT.chrome, 0.14, 0.48, -0.2, 10); t.rotation.x = Math.PI / 2 - 0.15; }
+}
+// coupé noir (repli de corvette.glb) : CarConcept, 4,44 m ; clignotants et plaques retirés à l'import
+function coupeNoire(g) { modelLOD(g, 'coupe_noire', { s: 1.019, sx: 0.87 }); }
+// servante d'atelier : caisse à outils posée sur un meuble roulant à tiroirs
+function toolCart(g) {
+  for (const a of [-1, 1]) for (const b of [-1, 1]) { const w = C(g, 0.05, 0.05, 0.03, MAT.tire, a * 0.28, 0.05, b * 0.14, 14); w.rotation.z = Math.PI / 2; }
+  R(g, 0.7, 0.68, 0.42, 0.015, MAT.cartRed || (MAT.cartRed = new THREE.MeshStandardMaterial({ color: 0x8e1712, roughness: 0.4, metalness: 0.2 })), 0, 0.44, 0);
+  for (let i = 0; i < 4; i++) { const h = i < 3 ? 0.13 : 0.2, y = 0.7 - i * 0.145 - (i === 3 ? 0.035 : 0); B(g, 0.64, h, 0.012, MAT.cartRed, 0, y, 0.213); B(g, 0.56, 0.018, 0.02, MAT.chrome, 0, y + h / 2 - 0.02, 0.226); }
+  model(g, 'metal_tool_chest', { x: 0.027, y: 0.78 });
+}
+// râtelier à pneus : deux lisses en acier, quatre pneus debout
+function tyreRack(g) {
+  for (const s of [-1, 1]) { for (const z of [-0.2, 0.2]) Bf(g, 0.03, 0.34, 0.03, MAT.steel, s * 0.52, 0, z); B(g, 0.03, 0.03, 0.4, MAT.steel, s * 0.52, 0.2, 0); }
+  for (const z of [-0.2, 0.2]) { const b = C(g, 0.014, 0.014, 1.04, MAT.steel, 0, 0.2, z, 10); b.rotation.z = Math.PI / 2; }
+  for (let i = 0; i < 4; i++) modelInst(g, 'old_tyre', { x: -0.36 + i * 0.24, y: 0.42, ry: Math.PI / 2 });
+}
+function garageShelves(g) {
+  model(g, 'steel_frame_shelves_03', { x: -0.13 }); model(g, 'metal_toolbox', { x: 0.25, y: 1.1 }); model(g, 'metal_jerrycan', { x: 0.75, y: 0.665, s: 0.86 });
+  const bx = (x, y, z, w, h, d, ry) => { const b = Bf(g, w, h, d, MAT.cardboard, x, y, z); b.rotation.y = ry; };
+  bx(0.3, 1.755, 0, 0.5, 0.32, 0.38, 0.05); bx(0.85, 1.755, 0.02, 0.36, 0.24, 0.3, -0.1); bx(-0.85, 1.325, 0, 0.45, 0.3, 0.36, 0.04); bx(-0.35, 1.325, 0.02, 0.3, 0.2, 0.28, -0.12); bx(0.6, 2.305, 0, 0.55, 0.26, 0.4, -0.04);
+  for (let i = 0; i < 3; i++) { C(g, 0.075, 0.075, 0.17, [MAT.white, MAT.olive_drab, MAT.steel][i], 0.72 + i * 0.18, 1.185, 0.02, 18); }   // pots de peinture
+  modelInst(g, 'wicker_basket_01', { x: -0.55, y: 0.665, s: 1.1 });
 }
 // outil pendu au panneau perforé par un crochet (clés, tournevis, marteaux, pinces)
 function wallTool(g, x, y, z, i) {
@@ -444,8 +458,7 @@ function workbench(g) {
   Bf(g, 2.3, 0.03, 0.6, MAT.oakDark, 0, 0.2, 0);
   const pb = mesh(uvBox(new THREE.BoxGeometry(2.4, 1.0, 0.02), 2.4, 1.0, 0.02), MAT.peg); pb.position.set(0, 1.55, -0.34); g.add(pb);
   for (let i = 0; i < 9; i++) wallTool(g, -1.0 + i * 0.25, 1.83, -0.33, i);
-  Bf(g, 0.5, 0.25, 0.35, MAT.red, -0.8, 0.96, 0);
-  B(g, 0.3, 0.12, 0.2, MAT.steel, 0.7, 1.0, -0.05);
+  model(g, 'metal_toolbox', { x: -0.8, y: 0.96, ry: 0.15 }); model(g, 'bench_vice_01', { x: 0.75, y: 0.962, z: 0.14, s: 1.2 });
 }
 function metalShelving(g, w, h, boxMats) {
   for (const s of [-1, 1]) for (const t of [-1, 1]) Bf(g, 0.04, h, 0.04, MAT.steel, s * (w / 2 - 0.02), 0, t * 0.22);
@@ -685,13 +698,17 @@ export function buildFurniture(G) {
   item('gym', 'plante', 30.5, 0.55, 0, g => model(g, 'potted_plant_02'));
 
   // ===== GARAGE =====
-  item('garage', 'coupe-sport', -2.6, 6.6, 180, coupe);
-  item('garage', 'quatre-quatre', -7.4, 6.8, 180, landy);
+  item('garage', 'coupe-sport', -2.6, 6.6, 180, coupeNoire);
+  item('garage', 'quatre-quatre', -7.4, 6.8, 180, g => model(g, 'covered_car'));
   item('garage', 'quad', -8.6, 2.0, 70, quad);
   item('garage', 'etabli', -2.4, 0.45, 180, workbench);
-  item('garage', 'etageres', -9.6, 10.3, 90, g => metalShelving(g, 2.6, 2.0, [MAT.cardboard, MAT.red, MAT.olive_drab]));
-  item('garage', 'jerrican', -9.4, 3.5, 80, g => model(g, 'metal_jerrycan'));
-  item('garage', 'caisse', -9.3, 8.0, 90, g => model(g, 'wooden_crate_01'));
+  item('garage', 'etageres', -9.55, 10.3, 90, garageShelves);
+  item('garage', 'jerrican', -9.5, 8.85, 80, g => model(g, 'metal_jerrycan'));
+  item('garage', 'caisse', -9.3, 8.0, 90, g => { model(g, 'wooden_crate_01'); });
+  item('garage', 'servante', -4.25, 0.4, 180, toolCart);
+  item('garage', 'pneus', -9.6, 3.9, 90, tyreRack);
+  item('garage', 'echelle', -0.5, 3.4, 90, g => model(g, 'wooden_ladder', { s: 1.25 }));
+  item('garage', 'extincteur', -0.35, 8.62, 270, g => model(g, 'korean_fire_extinguisher_01'));
   item('garage', 'borne', -0.12, 8.0, 270, g => { B(g, 0.3, 0.45, 0.14, MAT.white, 0, 1.2, 0); B(g, 0.12, 0.03, 0.01, MAT.led, 0, 1.35, 0.075); const c = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.015, 6, 16), MAT.black); c.position.set(0, 0.85, 0.08); g.add(c); }, { fixed: true });
   item('garage', 'reglettes', -5, 6, 0, g => { // réglettes suspendues : deux câbles jusqu'à la charpente, carter en acier
     for (const x of [-2.4, 2.4]) for (const y of [-3, 0, 3]) {

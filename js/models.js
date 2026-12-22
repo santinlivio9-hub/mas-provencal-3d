@@ -28,7 +28,7 @@ function prepare(g) {
     o.castShadow = true; o.receiveShadow = true;
     const m = o.material;
     if (m) {
-      m.envMapIntensity = 0.8; if (m.transparent && m.opacity > 0.98) m.transparent = false;
+      m.envMapIntensity = /peinture|vitre|chrome|jante/.test(m.name) ? 1.5 : 0.8; if (m.transparent && m.opacity > 0.98) m.transparent = false;
       // la transmission (KHR_materials_transmission) oblige Three à redessiner toute la scène opaque une 2e fois :
       // un verre simplement transparent suffit pour des bouteilles et des lustres
       if (new URLSearchParams(location.search).get('perf') !== '0' && m.transmission > 0) { m.transmission = 0; m.transparent = true; m.opacity = Math.min(m.opacity, 0.42); m.depthWrite = false; m.roughness = Math.min(m.roughness, 0.15); }
@@ -37,7 +37,7 @@ function prepare(g) {
   return g.scene;
 }
 function pump() {
-  if (KTX.on && KTX.loader) loader.setKTX2Loader(KTX.loader);
+  if (KTX.loader) loader.setKTX2Loader(KTX.loader);
   while (active < MAX && queue.length) {
     // les modèles de la pièce où l'on se trouve d'abord (MODELS.prefer : identifiant de pièce), puis le reste dans l'ordre
     let k = MODELS.prefer ? queue.findIndex(j => ROOMS_OF.get(j.name)?.has(MODELS.prefer)) : -1; if (k < 0) k = 0;
@@ -45,7 +45,7 @@ function pump() {
     const useKtx = KTX.on && KTX.loader && !(manifest && manifest[job.name]);
     const first = useKtx ? loader.loadAsync(`assets/models/ktx2/${job.name}.glb`).then(g => { KTX.used++; return g; })
       .catch(e => { KTX.fallback++; console.info('KTX2 indisponible pour', job.name, '- repli WebP'); return loader.loadAsync(urlOf(job.name)); })
-      : loader.loadAsync(urlOf(job.name));
+      : loader.loadAsync(urlOf(job.name)).catch(() => loader.loadAsync(`assets/models/ktx2/${job.name}.glb`));
     first.then(g => job.res(prepare(g)))
       .catch(e => { console.warn('modèle', job.name, e); job.rej(e); })
       .finally(() => { active--; pump(); });
@@ -59,6 +59,11 @@ const localMatrix = (o = {}) => {
   const s = o.s || 1;
   return new THREE.Matrix4().compose(new THREE.Vector3(o.x || 0, o.y || 0, o.z || 0), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), o.ry || 0), new THREE.Vector3(o.sx || s, o.sy || s, o.sz || s));
 };
+// version détaillée à moins de `d` mètres, version légère (<nom>_lo) au-delà
+export function modelLOD(g, name, o = {}, d = 8) {
+  const L = new THREE.LOD(), a = new THREE.Group(), b = new THREE.Group(); L.addLevel(a, 0); L.addLevel(b, d); g.add(L);
+  model(a, name, o); model(b, name + '_lo', o); return L;
+}
 // ajoute une copie du modèle dans le groupe g (coordonnées locales), quand il est prêt
 export function model(g, name, o = {}) {
   MODELS.total++; note(name); const req = { g, name }; MODELS.asked.push(req);

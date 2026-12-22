@@ -33,7 +33,7 @@ await page.waitForTimeout(300);
 const res = await page.evaluate(async () => {
   const T = await import('three'), H = await import('./js/house.js'), M = __mas.MODELS;
   const { ROOMS, ROOM, LVZ, under, inRect, OPENINGS, STAIRS } = H, out = { missing: [], floating: [], cross: [], zfight: [], n: 0 };
-  __mas.showAll();
+  __mas.showAll(); __mas.scene.traverse(o => { if (o.isLOD) { o.autoUpdate = false; for (const l of o.levels) l.object.visible = true; } });
   __mas.scene.updateMatrixWorld(true);
   const label = o => { let id = null, room = null; for (let q = o; q; q = q.parent) { if (q.userData.item) id = q.userData.item.id; if (q.name?.startsWith('meubles-')) room = q.name.slice(8); } return id || (room || 'dehors') + ':' + (o.userData.glb || o.name || o.material?.name || o.type); };
   const seen = o => { for (let q = o; q; q = q.parent) if (!q.visible) return false; return true; };
@@ -118,8 +118,9 @@ const res = await page.evaluate(async () => {
   roof.traverse(o => { if (o.isMesh) test(o, null, 'toiture:' + (o.name || 'toit')); });
   ext.traverse(o => { if (o.isMesh && (o.geometry.attributes.position.count < 2e5)) { o.geometry.computeBoundingBox(); const b = new T.Box3().setFromObject(o); if (b.max.x < -10 || b.min.x > 31 || -b.min.z < 0 || -b.max.z > 12 || b.max.x - b.min.x > 200) return; test(o, null, 'dehors:' + (o.userData.glb || o.parent?.userData.glb || o.name || 'objet')); } });
   // ---------- 4. faces superposées ----------
+  const fromGlb = o => { for (let q = o; q; q = q.parent) if (q.userData.glb) return true; return false; };
   const planes = new Map();
-  for (const r of ROOMS) r.fg.traverse(o => { if (!o.isMesh || !seen(o) || o.name === 'ombres-contact') return; const m0 = Array.isArray(o.material) ? o.material[0] : o.material; if (m0.transparent || m0.polygonOffset || o.isInstancedMesh || o.userData.glb || o.parent?.userData.glb) return;
+  for (const r of ROOMS) r.fg.traverse(o => { if (!o.isMesh || !seen(o) || o.name === 'ombres-contact') return; const m0 = Array.isArray(o.material) ? o.material[0] : o.material; if (m0.transparent || m0.polygonOffset || o.isInstancedMesh || fromGlb(o)) return;
     tris(o, (P, ix, n) => { for (let t = 0; t < n; t += 3) {
       const a = (ix ? ix[t] : t) * 3, b = (ix ? ix[t + 1] : t + 1) * 3, c = (ix ? ix[t + 2] : t + 2) * 3;
       for (let d = 0; d < 3; d++) if (Math.abs(P[a + d] - P[b + d]) < 2e-4 && Math.abs(P[a + d] - P[c + d]) < 2e-4) {

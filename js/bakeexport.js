@@ -23,7 +23,7 @@ function mapAverage(tex) {
 }
 function albedo(m) {
   const c = m.color ? m.color.clone() : new THREE.Color(0.6, 0.6, 0.6);
-  const a = mapAverage(m.map); if (a) c.multiply(a);
+  const u = m.userData?.avg, a = m.map ? (u ? new THREE.Color().setRGB(u[0] / 255, u[1] / 255, u[2] / 255, THREE.SRGBColorSpace) : mapAverage(m.map)) : null; if (a) c.multiply(a);
   return c;
 }
 function skipMat(m, skip) {
