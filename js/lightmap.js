@@ -219,6 +219,9 @@ export function probeFor(rid, out = PROBE) {
   const wm = new THREE.Color(); walls.forEach(k => wm.add(pv[k])); if (walls.length) wm.multiplyScalar(1 / walls.length); else wm.copy(pv.up).multiplyScalar(0.5);
   for (const k of ['px', 'nx', 'pz', 'nz', 'dn']) if (!has[k]) pv[k].copy(wm);
   if (!has.up) pv.up.copy(wm);
+  // passages étroits éclairés par un seul bout (escalier de cave, sas) : une seule direction concentrait toute la lumière
+  // (faces brûlées d'un côté, noires de l'autre). On borne l'écart entre directions.
+  if (rid === 'escalier' || rid === 'sas') for (const k of ['px', 'nx', 'pz', 'nz', 'dn', 'up']) { const l = Math.max(pv[k].r, pv[k].g, pv[k].b, 1e-4); if (l > 1.5) pv[k].multiplyScalar(1.5 / l); else if (l < 0.7) pv[k].setRGB(0.7, 0.66, 0.6); }
   const c = out.sh.coefficients, K0 = 0.886227, K1 = 1.023328;
   const a = new THREE.Color().add(pv.up).add(pv.dn).add(pv.px).add(pv.nx).add(pv.pz).add(pv.nz).multiplyScalar(1 / 6);
   c[0].set(a.r / K0, a.g / K0, a.b / K0);

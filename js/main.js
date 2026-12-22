@@ -497,7 +497,7 @@ function calmColors() {
     const m = r.mats; if (!m) continue;
     if (m.plaster) hook(m.wall, 0);
     if (m.wallS) { hook(m.wallS, 0.35); m.wallS.color.copy(MAT.stoneIn.color); }
-    if (r.wallMat === 'stone') { hook(m.wall, 0.35); m.wall.color.copy(MAT.stoneIn.color); if (r.id === 'escalier') m.wall.color.multiplyScalar(1.15); }
+    if (r.wallMat === 'stone') { hook(m.wall, 0.35); m.wall.color.copy(MAT.stoneIn.color); if (r.id === 'escalier') m.wall.color.multiplyScalar(0.62); }
     else if (r.id === 'garde') { hook(m.wall, 0.45); m.wall.color.set(0xd9cbb8); }
     else hook(m.wall, 0.3);
     hook(m.beam, 0.3); hook(m.floor, 0);
@@ -797,6 +797,7 @@ let cullKey = '', nearSS = false;
 const PIT = new Set(['hall', 'salon', 'couloir', 'wc', 'mezz']);
 const CAVE = [9.4, 7.9, 11.4, 12.2];          // emprise de l'escalier de cave (plan)
 const inCave = m => P.x > CAVE[0] - m && P.x < CAVE[2] + m && P.y > CAVE[1] - m && P.y < CAVE[3] + m;
+let archBk = null, upperOn = false;
 function cullVisit() {
   updateIndoor();
   let k = cullKey || (P.feet < -0.9 ? 'ss' : 'up');
@@ -811,6 +812,11 @@ function cullVisit() {
     if (n !== nearSS) { nearSS = n; G.ss.visible = G.ceilSS.visible = n; }
   }
   if (k !== cullKey) setCull(k);
+  // moitié haute de l'escalier : l'arche et la porte de la cuisine se voient, on réaffiche l'étage et le jardin (hystérésis de 0,15 m)
+  if (k !== 'up') {
+    const hi = P.feet > (upperOn ? -1.5 : -1.35);
+    if (hi !== upperOn || G.et.visible !== hi || !!archBk?.visible === hi) { upperOn = hi; G.et.visible = G.roof.visible = G.ext.visible = sky.visible = hi; archBack(!hi); }
+  } else { upperOn = false; if (archBk?.visible) archBack(false); }
 }
 function setCull(k) {
   const from = cullKey; cullKey = k;
@@ -942,6 +948,7 @@ function cullFurniture() {
   // à l'intérieur : la pièce, ses voisines directes et les vues ouvertes (SEE) ; ailleurs, règle de distance
   if (PERF4 && here) { if (!LINKS) buildLinks(); for (const id of LINKS.get(here.id)) extra.add(id); extra.add(here.id); }
   if (here && PIT.has(here.id)) extra.add('escalier');
+  if (here?.id === 'escalier' && upperOn) { extra.add('hall'); for (const id of [...(LINKS?.get('hall') || []), ...SEE.hall]) extra.add(id); }      // haut de l'escalier de cave : mêmes pièces que depuis l'entrée
   caveBack(cullKey !== 'ss' && cullKey !== 'stair' && !extra.has('cave'));
   const strict = PERF4 && !!here;
   // à l'intérieur, le jardin ne se voit que par les fenêtres : imposteurs d'oliviers dès 14 m, petites plantes coupées plus tôt
@@ -964,7 +971,12 @@ function caveBack(on) {
   if (!caveBk) { const o = OPENINGS.find(o => o.lv === -1 && o.ax === 'y' && Math.abs(o.c - 11.2) < 0.05); if (!o) return; caveBk = new THREE.Mesh(new THREE.PlaneGeometry(o.w + 0.4, o.h + 0.4), new THREE.MeshBasicMaterial({ color: 0x1d1712 })); caveBk.rotation.y = -Math.PI / 2; caveBk.position.set(11.33, LVZ[-1] + o.h / 2, -o.a); scene.add(caveBk); }
   if (caveBk.visible !== on) caveBk.visible = on;
 }
-function showAllFurniture() { if (caveBk) caveBk.visible = false; for (const r of ROOMS) r.fg.visible = true; for (const d of DETAIL) d.o.visible = true; if (shellCut) setShells(null); if (farShell) farShell.visible = false; if (farDoors) farDoors.visible = false; furnCulled = false; }
+// en bas de l'escalier de cave, l'étage et le jardin sont coupés : l'arche du salon, vue d'en dessous, donnait sur du noir
+function archBack(on) {
+  if (!archBk && on) { const o = OPENINGS.find(o => o.lv === 0 && o.ax === 'x' && o.c === 7 && o.k === 'open'); if (!o) return; archBk = new THREE.Mesh(new THREE.PlaneGeometry(o.w + 0.3, o.h + 0.3), new THREE.MeshBasicMaterial({ color: 0xa39a8c })); archBk.rotation.y = Math.PI; archBk.position.set(o.a, o.h / 2, -6.8); scene.add(archBk); }
+  if (archBk) archBk.visible = on;
+}
+function showAllFurniture() { if (archBk) archBk.visible = false; if (caveBk) caveBk.visible = false; for (const r of ROOMS) r.fg.visible = true; for (const d of DETAIL) d.o.visible = true; if (shellCut) setShells(null); if (farShell) farShell.visible = false; if (farDoors) farDoors.visible = false; furnCulled = false; }
 function showToast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 1800); }
 
 // ---------- entrées ----------
