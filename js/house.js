@@ -30,7 +30,7 @@ export const ROOMS = [
   { id: 'sdbp', n: "Salle d'eau parentale", lv: 0, r: [21, 7, 24, 12], floor: 'dalle', wall: '#e8d9c2', top: 'c28', view: [21.5, 9.9, 100] },
   { id: 'gym', n: 'Home gym', lv: 0, r: [24, 0, 31, 6], floor: 'oak', wallMat: 'stone', top: 'gym', skip: ['W'], view: [30.3, 5.4, 235] },
   // Étage
-  { id: 'ch1', n: 'Chambre enfant 1', lv: 1, r: [0, 0, 4, 6.5], floor: 'oak', wall: '#eee6da', top: 'main', accent: '#a5ad98', fabric: '#f3eee5', view: [3.3, 6.0, 200] },
+  { id: 'ch1', n: 'Chambre enfant 1', lv: 1, r: [0, 0, 4, 6.5], floor: 'oak', wall: '#eee6da', top: 'main', accent: '#a5ad98', fabric: '#f3eee5', view: [2.5, 6.1, 200] },
   { id: 'ch2', n: 'Chambre enfant 2', lv: 1, r: [4, 0, 8, 6.5], floor: 'oak', wall: '#efe6d8', top: 'main', accent: '#bd8a72', fabric: '#f3eee5', view: [6.1, 5.9, 215] },
   { id: 'couloirE', n: 'Couloir étage', lv: 1, r: [0, 6.5, 8, 8], floor: 'oak', wall: '#ece0cb', top: 'main', view: [7.5, 7.3, 270] },
   { id: 'ch3', n: 'Chambre enfant 3', lv: 1, r: [0, 8, 4, 12], floor: 'oak', wall: '#eee8de', top: 'main', accent: '#aaa4be', fabric: '#f3eee5', view: [2.1, 8.5, 330] },
@@ -76,13 +76,13 @@ o(0, 'y', 24, 8.0, 0.7, 1.1, 1.3, 'win', 0, { frost: true });
 o(0, 'y', 31, 3.0, 5.4, 2.7, 0, 'glass');
 // RDC intérieur
 o(0, 'y', 0, 9.5, 0.9, 2.1, 0, 'door');
-o(0, 'x', 7, 2.0, 0.9, 2.1, 0, 'door');
+o(0, 'x', 7, 2.0, 0.9, 2.1, 0, 'door', 0, { swing: -1 });            // cellier : s'ouvre dans le cellier
 o(0, 'x', 7, 7.5, 0.8, 2.1, 0, 'door');
 o(0, 'y', 8, 3.5, 1.8, 2.45, 0, 'glassdoor', true);
 o(0, 'x', 7, 8.9, 1.6, 2.5, 0, 'open', true);
 o(0, 'y', 7, 9.5, 0.8, 2.1, 0, 'door');
 o(0, 'y', 11, 7.6, 1.0, 2.3, 0, 'open');
-o(0, 'x', 8.2, 13, 0.9, 2.1, 0, 'door', 0, { swing: -1 });          // bureau : s'ouvre dans le bureau, pas dans le couloir
+o(0, 'x', 8.2, 13, 0.9, 2.1, 0, 'door', 0, { swing: -1, ang: 2.95 });   // bureau : s'ouvre dans le bureau, à plat contre le mur
 o(0, 'x', 7, 17.5, 0.8, 2.1, 0, 'door');
 o(0, 'x', 7, 19.5, 0.8, 2.1, 0, 'door');
 o(0, 'y', 21, 9.5, 0.8, 2.1, 0, 'door');
@@ -291,22 +291,23 @@ function slab(parent, cx, cy, ztop, along, slopeLen, theta, dirDeg, mat, t = 0.2
   m.rotation.x = theta; m.position.y = ztop - t / 2 / Math.cos(theta);
   g.add(m); parent.add(g); return m;
 }
-function gable(parent, { x0, x1, y0, y1, eave, pitch, over = 0.55, gOver = 0.3, underFn, inside, rafters }) {
+function gable(parent, { x0, x1, y0, y1, eave, pitch, over = 0.55, gOver = 0.3, gOverE = gOver, underFn, inside, rafters }) {
   const th = Math.atan(pitch), ym = (y0 + y1) / 2, half = (y1 - y0) / 2 + over;
-  const len = x1 - x0 + 2 * gOver, sl = half / Math.cos(th), ridgeZ = eave + (y1 - y0) / 2 * pitch + 0.22;
+  const len = x1 - x0 + gOver + gOverE, sl = half / Math.cos(th), ridgeZ = eave + (y1 - y0) / 2 * pitch + 0.22;
   const zEdge = eave - over * pitch + 0.22;
-  const cx = (x0 + x1) / 2;
+  const cx = (x0 + x1) / 2, cr = cx + (gOverE - gOver) / 2;     // cr : centre de la couverture (débords inégaux)
   // sud (descend vers +Z three) / nord
-  slab(parent, cx, ym - half / 2, (ridgeZ + zEdge) / 2, len, sl, th, 0, MAT.roof);
-  slab(parent, cx, ym + half / 2, (ridgeZ + zEdge) / 2, len, sl, th, 180, MAT.roof);
+  slab(parent, cr, ym - half / 2, (ridgeZ + zEdge) / 2, len, sl, th, 0, MAT.roof);
+  slab(parent, cr, ym + half / 2, (ridgeZ + zEdge) / 2, len, sl, th, 180, MAT.roof);
   // faîtage
-  const rid = C(parent, 0.13, 0.13, len + 0.05, MAT.roof, cx, ridgeZ + 0.02, -ym, 12);
+  const rid = C(parent, 0.13, 0.13, len + 0.05, MAT.roof, cr, ridgeZ + 0.02, -ym, 12);
   rid.rotation.z = Math.PI / 2;
   // génoise
   for (const [y, s] of [[y0, -1], [y1, 1]]) {
-    Bf(parent, x1 - x0 + 0.4, 0.1, 0.22, MAT.roofEdge, cx, eave - 0.12, -(y + s * 0.15));
-    Bf(parent, x1 - x0 + 0.4, 0.06, 0.12, MAT.white, cx, eave - 0.2, -(y + s * 0.08));
-    Bf(parent, x1 - x0 + 0.4, 0.1, 0.36, MAT.roofEdge, cx, eave - 0.02, -(y + s * 0.22));
+    const gl = x1 - x0 + (gOverE < 0 ? -0.05 : 0.4), gx = gOverE < 0 ? cx - 0.225 : cx;     // côté maison : pas de débord dans la chambre voisine
+    Bf(parent, gl, 0.1, 0.22, MAT.roofEdge, gx, eave - 0.12, -(y + s * 0.15));
+    Bf(parent, gl, 0.06, 0.12, MAT.white, gx, eave - 0.2, -(y + s * 0.08));
+    Bf(parent, gl, 0.1, 0.36, MAT.roofEdge, gx, eave - 0.02, -(y + s * 0.22));
   }
   if (inside) { // sous-face intérieure (planches) + chevrons
     for (const [sgn] of [[-1], [1]]) {
@@ -327,15 +328,17 @@ function gable(parent, { x0, x1, y0, y1, eave, pitch, over = 0.55, gOver = 0.3, 
 function buildRoofs(G) {
   const R = new THREE.Group(); G.roof.add(R);
   gable(R, { x0: 0, x1: 24, y0: 0, y1: 12, eave: EAVE, pitch: PITCH, over: 0.6, gOver: 0.32, underFn: under, inside: true, rafters: true });
-  gable(R, { x0: -10, x1: 0, y0: 0, y1: 12, eave: 3.0, pitch: 0.3333, over: 0.5, gOver: 0.25, underFn: underG, inside: true, rafters: true });
+  gable(R, { x0: -10, x1: 0, y0: 0, y1: 12, eave: 3.0, pitch: 0.3333, over: 0.5, gOver: 0.25, gOverE: -0.22, underFn: underG, inside: true, rafters: true });
   // fermes du salon
   const F = new THREE.Group(); G.et.add(F);
+  // entrait retroussé à 2,30 m au-dessus de la mezzanine (avant : 1,77 m, la poutre passait à hauteur des yeux)
   for (const x of [9.6, 12.5, 15.4]) {
-    B(F, 0.24, 0.3, 12, MAT.beam, x, 5.02, -6);
-    B(F, 0.22, under(6) - 5.2, 0.22, MAT.beam, x, (5.15 + under(6)) / 2, -6);
+    B(F, 0.2, 0.26, 7.7, MAT.beam, x, 5.55, -6);                                    // entrait
+    B(F, 0.2, under(6) - 5.68, 0.2, MAT.beam, x, (5.68 + under(6)) / 2, -6);         // poinçon
+    const thF = Math.atan(PITCH), LF = 6 / Math.cos(thF);
     for (const s of [-1, 1]) {
-      const st = B(F, 0.18, 0.18, 2.6, MAT.beam, x, 5.6, -(6 + s * 1.2));
-      st.rotation.x = s * 0.55;
+      const ar = B(F, 0.18, 0.2, LF, MAT.beam, x, (under(6) + under(0)) / 2 - 0.12, -(6 + s * 3)); ar.rotation.x = -s * thF;   // arbalétrier
+      const st = B(F, 0.14, 0.14, 1.75, MAT.beam, x, 6.0, -(6 + s * 0.95)); st.rotation.x = s * 0.5;                          // contrefiche
     }
   }
   if (PERF4) compact(F);
@@ -386,6 +389,13 @@ function buildStairs(G) {
     if (z - 0.22 > -2.79) Bf(c, 1.18, z - 0.22 + 2.8, go2, MAT.stoneIn, 10.4, -2.8, -y);
   }
   if (PERF4) compact(c);
+  // tranche des dalles autour des trémies (sans elle, on voyait le ciel entre le sol et la coque de l'étage du dessous)
+  const e = new THREE.Group(); G.rdc.add(e);
+  for (const [x0, y0, x1, y1, z, h, mat] of [[9.8, 8.2, 11, 11.4, -0.31, 0.305, MAT.calcaire], [9.8, 7.5, 11, 11.4, 2.79, 0.305, MAT.white]]) {
+    for (const x of [x0 - 0.01, x1 + 0.01]) Bf(e, 0.02, h, y1 - y0 + 0.04, mat, x, z, -(y0 + y1) / 2);
+    for (const y of [y0 - 0.01, y1 + 0.01]) Bf(e, x1 - x0, h, 0.02, mat, (x0 + x1) / 2, z, -y);
+  }
+  if (PERF4) compact(e);
 }
 
 // ---------- garde-corps ----------
@@ -551,7 +561,7 @@ function buildOpenings(G) {
       const seg = doorSeg();
       const lf = doorLeaf(op.w - 0.04, op.h - 0.02, MAT.oakDoor);
       // swing : -1 = le vantail s'ouvre de l'autre côté du mur (dans la pièce plutôt que dans le couloir)
-      const st = hinge(g, lf, -op.w / 2 + 0.02, -1.45 * (op.swing || 1), true, seg, 'Porte');
+      const st = hinge(g, lf, -op.w / 2 + 0.02, -(op.ang || 1.45) * (op.swing || 1), true, seg, 'Porte');
       // chambranles
       for (const s of [-0.075, 0.075]) {
         B(g, 0.07, op.h + 0.06, 0.02, MAT.oakFurn, -op.w / 2 - 0.02, (op.h + 0.06) / 2, s);
@@ -633,6 +643,16 @@ function buildOpenings(G) {
       const a0 = op.a - op.w / 2, a1 = op.a + op.w / 2;
       segAdd(op.ax, op.c, a0, a1, 0, 2.6, op.gap ? [op.gap] : []);
     }
+  }
+  // encadrement en calcaire des baies libres intérieures (5 mm de saillie de chaque côté, retour dans le tableau) : arête nette
+  for (const op of O) if (op.k === 'open' && op.lv >= 0) {
+    const e = 0.11, i = 0.012, full = op.rise >= op.w / 2 - 0.01, sh = new THREE.Shape();
+    // contour en U : montants et voussure d'un seul tenant (extérieur puis intérieur)
+    const arc = (w, h, r) => archPath(new THREE.Path(), -w / 2, w / 2, 0, h, r).getPoints(24).slice(1, -1);
+    const out = arc(op.w + 2 * e, op.h + e, op.rise ? (full ? op.w / 2 + e : op.rise) : 0), inn = arc(op.w - 2 * i, op.h - i, op.rise ? (full ? op.w / 2 - i : op.rise) : 0);
+    sh.setFromPoints([...out, new THREE.Vector2(-op.w / 2 - e, 0), new THREE.Vector2(-op.w / 2 + i, 0), ...inn.reverse()]);
+    const m = mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.236, bevelEnabled: true, bevelSize: 0.006, bevelOffset: -0.006, bevelThickness: 0.006, bevelSegments: 2, curveSegments: 24 }), MAT.calcaire);
+    m.position.z = -0.118; op.frame.add(m);
   }
   // passe 4 : chaque baie fixe devient un objet par matériau (vantaux mobiles exclus : pivots « keep »)
   if (PERF4) {

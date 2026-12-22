@@ -95,7 +95,10 @@ export function prepareLightmaps({ ROOMS, LVZ, under, MAT }) {
           for (let k = 0; k < 3; k++) {
             const p = k === 0 ? a : k === 1 ? b : c, i = t + k;
             if (back) { uv1[i * 2] = 0.5; uv1[i * 2 + 1] = DEAD * 0.4; continue; }
-            const [uu, vv] = wallUV(L, r, edge, p.x, -p.z, p.y - L.base);
+            // tableaux et voussures (épaisseur du mur) : on lit la lumière 7 cm à l'intérieur du mur, pas sur l'arête du
+            // trou où les texels sont à moitié vides (encadrements « déchiquetés »)
+            const side = Math.abs(n.x * inw[0] - n.z * inw[1]) < 0.5 ? 0.07 : 0;
+            const [uu, vv] = wallUV(L, r, edge, p.x - n.x * side, -(p.z - n.z * side), p.y - n.y * side - L.base);
             uv1[i * 2] = uu; uv1[i * 2 + 1] = vv;
           }
         }

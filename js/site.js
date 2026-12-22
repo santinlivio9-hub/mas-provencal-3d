@@ -333,7 +333,8 @@ export function chairRush(p, x, z, rot) {
 }
 export function sofa(p, w, fab, wood, x, z, rot, d = 0.92, arms = w >= 1.2 ? 'LR' : '') {
   const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot * D2R; p.add(g);
-  Bf(g, w, 0.12, d, wood || MAT.oakDark, 0, 0.04, 0);
+  Bf(g, w, 0.1, d, wood || MAT.oakDark, 0, 0.06, 0);
+  for (const a of [-1, 1]) for (const b of [-1, 1]) Bf(g, 0.05, 0.07, 0.05, wood || MAT.oakDark, a * (w / 2 - 0.07), 0, b * (d / 2 - 0.07));
   R(g, w, 0.28, d - 0.05, 0.06, fab, 0, 0.3, 0);
   R(g, w, 0.55, 0.22, 0.08, fab, 0, 0.62, -d / 2 + 0.11);
   // accoudoirs arrondis (L = côté -x, R = côté +x) : le volume d'assise se resserre d'autant
@@ -439,7 +440,7 @@ function buildKitchenExt(G) {
   Bf(K, 0.76, 0.06, 2.6, MAT.calcaire, 1.25, 0.86, 4.25);
   // petit barbecue
   Bf(K, 0.75, 0.22, 0.5, MAT.steel, 4.5, 0.92, 5.9);
-  for (let i = 0; i < 9; i++) B(K, 0.012, 0.01, 0.46, MAT.chrome, 4.18 + i * 0.08, 1.15, -5.9);
+  for (let i = 0; i < 9; i++) B(K, 0.012, 0.01, 0.46, MAT.chrome, 4.18 + i * 0.08, 1.145, 5.9);
   const lid = Bf(K, 0.75, 0.22, 0.06, MAT.steel, 4.5, 1.14, 6.18); lid.rotation.x = -0.2;
   // évier + robinet
   Bf(K, 0.5, 0.02, 0.38, MAT.chrome, 2.6, 0.9, 5.9);

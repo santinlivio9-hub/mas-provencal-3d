@@ -477,7 +477,7 @@ function buildMaterials() {
   M.iron = std({ color: 0x3c3a38, roughness: 0.55, metalness: 1 });
   // verre : presque invisible de face, reflet du ciel en incidence rasante (Fresnel du modèle physique)
   M.glass = new THREE.MeshPhysicalMaterial({ color: 0xe6f0f0, roughness: 0.02, metalness: 0, ior: 1.5, specularIntensity: 1, transparent: true, opacity: 0.1, envMapIntensity: 2.2, side: THREE.DoubleSide, depthWrite: false });
-  M.sheer = new THREE.MeshStandardMaterial({ map: T.fabric, color: 0xf6f2ea, roughness: 1, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 0.3, emissive: 0xfff6e8, emissiveIntensity: 0.12 });
+  M.sheer = new THREE.MeshStandardMaterial({ map: T.fabric, color: 0xfffcf4, vertexColors: true, roughness: 1, transparent: true, opacity: 0.86, side: THREE.DoubleSide, envMapIntensity: 0.3, emissive: 0xfff4e2, emissiveIntensity: 0.06 });
   M.glassFrost = new THREE.MeshPhysicalMaterial({ color: 0xf2f4f4, roughness: 0.3, transparent: true, opacity: 0.55, side: THREE.DoubleSide });
   M.oakDoor = std({ ...pbr('planks', { map: T.lambris, roughness: 0.75 }), color: 0xd8b48e, envMapIntensity: 0.5 });
   M.oakFurn = std({ ...pbr('veneer', { map: T.oak, roughness: 0.7 }), color: 0xe6c8a6, envMapIntensity: 0.5 });

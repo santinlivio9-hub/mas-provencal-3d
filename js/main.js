@@ -258,6 +258,13 @@ function setupComposer() {
   gtao.updateGtaoMaterial({ radius: 0.55, distanceExponent: 1.6, thickness: 1.2, scale: 1.0, samples: isTouch ? 8 : 16 });
   gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: isTouch ? 8 : 16 });
   gtao.blendIntensity = 0.75;
+  // les feuillages découpés (cartes alpha, imposteurs) sont rendus pleins par la passe de normales de l'AO : elle dessinait
+  // un rectangle pâle autour des oliviers lointains. On les retire de cette passe, comme les vitrages.
+  const cut = o => { const m = Array.isArray(o.material) ? o.material[0] : o.material; return m && (m.alphaTest > 0 || m.transparent); };
+  gtao.overrideVisibility = function () {
+    const c = this._visibilityCache;
+    this.scene.traverse(o => { c.set(o, o.visible); if (o.isPoints || o.isLine || (o.isMesh && cut(o))) o.visible = false; });
+  };
   composer.addPass(gtao);
   bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.32, 0.45, 0.92); bloom.enabled = false;
   composer.addPass(bloom);
@@ -443,7 +450,7 @@ async function init() {
     window.__bakeB64 = btoa(bin);
     return { size: u8.length, meta: r.meta };
   };
-  window.__mas = { vit, startVitrine, exitVitrine, LOOK, setClay, ANIM, GLASS, CONTACT, DBG, feeds, cullState: () => cullKey, scene, nav, setSpeed, moveVisit, tour, SEGS, grass: () => grass, KTX, stars, MODELS, setQuality, floorAt, collide, keys, setMode, teleport, setOrbitView, setHour, renderer, state, P, ROOM, camera, orbit, applyLevels, interactAt, INTER };
+  window.__mas = { showAll: () => { setCull(''); state.mode = 'orbit'; state.level = 'all'; G.ext.visible = true; showAllFurniture(); applyLevels(); }, vit, startVitrine, exitVitrine, LOOK, setClay, ANIM, GLASS, CONTACT, DBG, feeds, cullState: () => cullKey, scene, nav, setSpeed, moveVisit, tour, SEGS, grass: () => grass, KTX, stars, MODELS, setQuality, floorAt, collide, keys, setMode, teleport, setOrbitView, setHour, renderer, state, P, ROOM, camera, orbit, applyLevels, interactAt, INTER };
   loop();
 }
 const tick = () => new Promise(r => setTimeout(r, 0));
@@ -643,7 +650,7 @@ function setMode(m) {
   closeSheets();
 }
 function teleport(r) {
-  const v = r.view;
+  const v = r.view; MODELS.prefer = r.id;
   P.x = v[0]; P.y = v[1]; P.feet = LVZ[r.lv]; P.yaw = v[2] * D2R; P.pitch = -0.08;
   resetNav();
   if (state.mode !== 'visit') setMode('visit');
@@ -734,7 +741,7 @@ function moveVisit(dt) {
   // pièce courante
   const r = roomAt(P.x, P.y, P.feet + 0.5);
   fill.intensity = r ? (r.lv === -1 ? 0.9 : 0.45) * (0.6 + 0.4 * (1 - sunI / 3.4)) : 0;
-  if (r !== lastRoom) { lastRoom = r; showToast(r ? `${r.n} · ${LVN[r.lv]}` : 'Jardin'); saveResume(); }
+  if (r !== lastRoom) { lastRoom = r; MODELS.prefer = r?.id || null; showToast(r ? `${r.n} · ${LVN[r.lv]}` : 'Jardin'); saveResume(); }
   cullVisit();
   // ombres recalculées seulement après un déplacement de plus de 2 m (ou une porte animée, voir la boucle)
   if (Math.hypot(P.x - shadowBox.cx, -P.y - shadowBox.cy) > 2 || shadowBox.size !== VS) { shadowBox = { cx: P.x, cy: -P.y, size: VS }; placeShadow(); }
@@ -742,6 +749,7 @@ function moveVisit(dt) {
 // en visite, on ne dessine que ce qui peut se voir depuis le niveau courant
 // trois états stables, avec hystérésis : 'up' (RDC, étage, dehors) · 'stair' (escalier de cave) · 'ss' (sous-sol)
 let cullKey = '', nearSS = false;
+const PIT = new Set(['hall', 'salon', 'couloir', 'wc', 'mezz']);
 const CAVE = [9.4, 7.9, 11.4, 12.2];          // emprise de l'escalier de cave (plan)
 const inCave = m => P.x > CAVE[0] - m && P.x < CAVE[2] + m && P.y > CAVE[1] - m && P.y < CAVE[3] + m;
 function cullVisit() {
@@ -752,7 +760,9 @@ function cullVisit() {
   else if (k === 'ss') { if (P.feet > -0.3) k = 'up'; else if (inCave(0)) k = 'stair'; }
   // au RDC, près de la trémie : on laisse voir le haut de l'escalier de cave (hystérésis de 0,3 m)
   if (k === 'up') {
-    const m = nearSS ? 0.3 : 0, n = P.x > 9.2 - m && P.x < 11.6 + m && P.y > 6.8 - m && P.y < 12.2 + m && P.feet < 1.5;
+    // (toute l'entrée et les pièces ouvertes dessus : la trémie se voit de loin, sans cela on y voit le ciel ; seules la coque
+    // de l'escalier et ses marches sont dessinées, les autres pièces du sous-sol restent masquées par le tri)
+    const m = nearSS ? 0.3 : 0, n = PIT.has(lastRoom?.id) || (P.x > 9.2 - m && P.x < 11.6 + m && P.y > 6.8 - m && P.y < 12.2 + m && P.feet < 1.5);
     if (n !== nearSS) { nearSS = n; G.ss.visible = G.ceilSS.visible = n; }
   }
   if (k !== cullKey) setCull(k);
@@ -830,6 +840,7 @@ function cullFurniture() {
   const outside = !here && feet > -0.5;
   // à l'intérieur : la pièce, ses voisines directes et les vues ouvertes (SEE) ; ailleurs, règle de distance
   if (PERF4 && here) { if (!LINKS) buildLinks(); for (const id of LINKS.get(here.id)) extra.add(id); extra.add(here.id); }
+  if (here && PIT.has(here.id)) extra.add('escalier');
   const strict = PERF4 && !!here;
   // à l'intérieur, le jardin ne se voit que par les fenêtres : imposteurs d'oliviers dès 14 m, petites plantes coupées plus tôt
   if (inHere !== !!here) { inHere = !!here; MODELS.impD = inHere ? 14 : undefined; MODELS.updateLOD?.(true, c); }
@@ -1198,6 +1209,7 @@ function exitVitrine(next) {
 const clock = new THREE.Clock();
 function loop() {
   requestAnimationFrame(loop);
+  if (DBG.pause) return;                  // tests sans rendu
   const dt = Math.min(0.05, clock.getDelta()), t = clock.elapsedTime;
   frame++;
   const vMoved = state.vit ? vit.frame(dt) : false;

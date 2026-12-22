@@ -9,10 +9,15 @@ import { KTX } from './ktx.js';
 const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
 const cache = new Map();
+const ROOMS_OF = new Map();                // nom du modèle -> pièces qui l'utilisent
+export function modelRoom(id) { curRoom = id; } let curRoom = null;
+const note = name => { if (curRoom) (ROOMS_OF.get(name) || ROOMS_OF.set(name, new Set()).get(name)).add(curRoom); };
 const queue = [];
 let active = 0;
 const MAX = 4;
-export const MODELS = { total: 0, done: 0, onLoad: null, onProgress: null, instanced: 0 };
+export const MODELS = { total: 0, done: 0, onLoad: null, onProgress: null, instanced: 0, errors: [], asked: [], prefer: null };
+// une erreur de chargement n'est plus avalée : elle est affichée dans la console et relevée par tests/objets.mjs
+function fail(name, e) { MODELS.errors.push({ name, msg: String(e?.message || e) }); console.error('modèle non affiché :', name, e); }
 
 // adresses particulières éventuelles (nom -> adresse) via window.MAS_MODELS ; sinon chemin standard
 const manifest = window.MAS_MODELS || {};
@@ -34,7 +39,9 @@ function prepare(g) {
 function pump() {
   if (KTX.on && KTX.loader) loader.setKTX2Loader(KTX.loader);
   while (active < MAX && queue.length) {
-    const job = queue.shift(); active++;
+    // les modèles de la pièce où l'on se trouve d'abord (MODELS.prefer : identifiant de pièce), puis le reste dans l'ordre
+    let k = MODELS.prefer ? queue.findIndex(j => ROOMS_OF.get(j.name)?.has(MODELS.prefer)) : -1; if (k < 0) k = 0;
+    const job = queue.splice(k, 1)[0]; active++;
     const useKtx = KTX.on && KTX.loader && !(manifest && manifest[job.name]);
     const first = useKtx ? loader.loadAsync(`assets/models/ktx2/${job.name}.glb`).then(g => { KTX.used++; return g; })
       .catch(e => { KTX.fallback++; console.info('KTX2 indisponible pour', job.name, '- repli WebP'); return loader.loadAsync(urlOf(job.name)); })
@@ -54,9 +61,9 @@ const localMatrix = (o = {}) => {
 };
 // ajoute une copie du modèle dans le groupe g (coordonnées locales), quand il est prêt
 export function model(g, name, o = {}) {
-  MODELS.total++;
+  MODELS.total++; note(name); const req = { g, name }; MODELS.asked.push(req);
   MODELS.onProgress?.();
-  loadModel(name).then(src => {
+  req.ready = loadModel(name).then(src => {
     const m = src.clone(true);
     m.position.set(o.x || 0, o.y || 0, o.z || 0);
     m.rotation.y = o.ry || 0;
@@ -67,7 +74,7 @@ export function model(g, name, o = {}) {
     g.add(m);
     if (o.hide) for (const h of o.hide) h.visible = false;
     MODELS.onLoad?.(m);
-  }).catch(() => { }).finally(() => { MODELS.done++; MODELS.onProgress?.(); });
+  }).catch(e => fail(name, e)).finally(() => { MODELS.done++; MODELS.onProgress?.(); });
 }
 
 // ---------- copies instanciées ----------
@@ -76,22 +83,24 @@ const INST = new Map();
 const levelOf = o => { while (o.parent && o.parent.parent) o = o.parent; return o; };   // groupe de niveau (enfant direct de la scène)
 // passe 4 : copies regroupées par pièce (groupe « meubles-… ») pour qu'elles suivent le tri des pièces ; sinon par niveau
 const topOf = o => { if (MODELS.perf4) for (let q = o; q; q = q.parent) if (q.name?.startsWith('meubles-')) return q; return levelOf(o); };
-const visibleChain = o => { while (o) { if (!o.visible) return false; o = o.parent; } return true; };
+// meuble supprimé par l'utilisateur : la racine du meuble (userData.item) est masquée. Une pièce simplement masquée par le
+// tri (passe 4) ne compte pas : avant, ses copies étaient perdues pour toujours (chaises de la cuisine absentes).
+const deleted = o => { for (; o; o = o.parent) if (o.userData.item) return !o.visible; return false; };
 export function modelInst(g, name, o = {}) {
-  MODELS.total++; MODELS.onProgress?.();
+  MODELS.total++; note(name); MODELS.asked.push({ g, name, inst: true }); MODELS.onProgress?.();
   let e = INST.get(name);
   if (!e) {
     e = { list: [] }; INST.set(name, e);
-    loadModel(name).then(src => buildInst(src, e.list)).catch(() => { })
+    loadModel(name).then(src => buildInst(src, e.list, name)).catch(err => fail(name, err))
       .finally(() => { MODELS.done += e.list.length; MODELS.onProgress?.(); });
   }
   e.list.push({ g, o });
 }
-function buildInst(src, list) {
+function buildInst(src, list, name) {
   src.updateMatrixWorld(true);
   const byTop = new Map();
   for (const p of list) {
-    if (!p.g.parent || !visibleChain(p.g)) continue;     // meuble supprimé dans une ancienne sauvegarde
+    if (!p.g.parent || deleted(p.g)) continue;     // meuble supprimé dans une ancienne sauvegarde
     p.g.updateWorldMatrix(true, false);
     const top = topOf(p.g); top.updateWorldMatrix(true, false);
     const M = new THREE.Matrix4().copy(top.matrixWorld).invert().multiply(p.g.matrixWorld).multiply(localMatrix(p.o));
@@ -101,7 +110,7 @@ function buildInst(src, list) {
     if (!c.isMesh) return;
     const im = new THREE.InstancedMesh(c.geometry, c.material, Ms.length);
     Ms.forEach((M, i) => im.setMatrixAt(i, new THREE.Matrix4().multiplyMatrices(M, c.matrixWorld)));
-    im.castShadow = c.castShadow; im.receiveShadow = true; im.userData.inst = src.uuid; im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere();
+    im.castShadow = c.castShadow; im.receiveShadow = true; im.userData.inst = src.uuid; im.userData.instName = name; im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere();
     top.add(im); MODELS.instanced++;
   });
   MODELS.onLoad?.();
@@ -116,7 +125,7 @@ export function modelInstLOD(parent, hi, lo, x, y, s, rotDeg, dist = 22) {
     LODS.push(e);
     // chargement de la version légère d'abord (visible partout au départ), puis de la détaillée
     MODELS.total += 2; MODELS.onProgress?.();
-    Promise.all([loadModel(lo), loadModel(hi)]).then(([sLo, sHi]) => buildLOD(e, sHi, sLo)).catch(() => { })
+    Promise.all([loadModel(lo), loadModel(hi)]).then(([sLo, sHi]) => buildLOD(e, sHi, sLo)).catch(err => fail(hi, err))
       .finally(() => { MODELS.done += 2; MODELS.onProgress?.(); });
   }
   e.list.push(new THREE.Matrix4().compose(new THREE.Vector3(x, 0, -y), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rotDeg * Math.PI / 180), new THREE.Vector3(s, s, s)));
