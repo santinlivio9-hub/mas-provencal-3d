@@ -17,30 +17,30 @@ const BP = { main: [6], garage: [6], gym: [], c28: [], cb: [], vault: [] };
 // ---------- pièces ----------
 export const ROOMS = [
   // RDC
-  { id: 'garage', n: 'Garage', lv: 0, r: [-10, 0, 0, 12], floor: 'beton', wallMat: 'stone', top: 'garage', skip: ['E'], view: [-1.2, 10.6, 215] },
-  { id: 'cuisine', n: 'Cuisine', lv: 0, r: [0, 0, 8, 7], floor: 'oak', wall: '#eee5d6', top: 'c28', beams: 'y', view: [7.3, 5.8, 238] },
-  { id: 'cellier', n: 'Cellier', lv: 0, r: [0, 7, 4, 12], floor: 'tomette', wall: '#efe9df', top: 'c28', view: [2, 7.6, 20] },
-  { id: 'wc', n: 'WC et vestiaire', lv: 0, r: [4, 7, 7, 12], floor: 'tomette', wall: '#ece0cb', top: 'c28', view: [6.4, 9.5, 300] },
-  { id: 'hall', n: 'Entrée', lv: 0, r: [7, 7, 11, 12], floor: 'dalle', wall: '#ece0cb', top: 'c28', holes: [[9.8, 8.2, 11, 11.4]], ceilHoles: [[9.8, 7.5, 11, 11.4]], beams: 'x', view: [8.6, 11.3, 170] },
-  { id: 'salon', n: 'Salon', lv: 0, r: [8, 0, 17, 7], floor: 'oak', wall: '#efe6d6', top: 'main', noCeil: true, eh: { N: 3.1 }, view: [9.2, 6.2, 128] },
-  { id: 'couloir', n: 'Couloir', lv: 0, r: [11, 7, 18, 8.2], floor: 'oak', wall: '#ece0cb', top: 'c28', view: [11.5, 7.6, 90] },
-  { id: 'bureau', n: 'Bureau', lv: 0, r: [11, 8.2, 18, 12], floor: 'chevron', wall: '#e9dfcf', top: 'c28', beams: 'y', view: [12, 8.9, 55] },
-  { id: 'chambre', n: 'Suite parentale', lv: 0, r: [17, 0, 24, 7], floor: 'oak', wall: '#eee6da', top: 'c28', beams: 'y', fabric: '#e9e2d6', view: [17.6, 6.3, 140] },
-  { id: 'dressing', n: 'Dressing', lv: 0, r: [18, 7, 21, 12], floor: 'oak', wall: '#efe9df', top: 'c28', view: [19.5, 7.5, 0] },
-  { id: 'sdbp', n: "Salle d'eau parentale", lv: 0, r: [21, 7, 24, 12], floor: 'dalle', wall: '#e8d9c2', top: 'c28', view: [21.5, 9.9, 100] },
+  { id: 'garage', n: 'Garage', lv: 0, r: [-10, 0, 0, 12], floor: 'resine', wallMat: 'stone', top: 'garage', skip: ['E'], view: [-1.2, 10.6, 215] },
+  { id: 'cuisine', n: 'Cuisine', lv: 0, r: [0, 0, 8, 7], floor: 'oak', paint: { W: '#A9B39C' }, top: 'c28', beams: 'y', view: [7.3, 5.8, 238] },
+  { id: 'cellier', n: 'Cellier', lv: 0, r: [0, 7, 4, 12], floor: 'tomette', top: 'c28', view: [2, 7.6, 20] },
+  { id: 'wc', n: 'WC et vestiaire', lv: 0, r: [4, 7, 7, 12], floor: 'tomette', top: 'c28', view: [6.4, 9.5, 300] },
+  { id: 'hall', n: 'Entrée', lv: 0, r: [7, 7, 11, 12], floor: 'dalle', top: 'c28', holes: [[9.8, 8.2, 11, 11.4]], ceilHoles: [[9.8, 7.5, 11, 11.4]], beams: 'x', view: [8.6, 11.3, 170] },
+  { id: 'salon', n: 'Salon', lv: 0, r: [8, 0, 17, 7], floor: 'oak', top: 'main', noCeil: true, eh: { N: 3.1 }, view: [9.2, 6.2, 128] },
+  { id: 'couloir', n: 'Couloir', lv: 0, r: [11, 7, 18, 8.2], floor: 'oak', top: 'c28', view: [11.5, 7.6, 90] },
+  { id: 'bureau', n: 'Bureau', lv: 0, r: [11, 8.2, 18, 12], floor: 'chevron', paint: { E: '#5F6650' }, top: 'c28', beams: 'y', view: [12, 8.9, 55] },
+  { id: 'chambre', n: 'Suite parentale', lv: 0, r: [17, 0, 24, 7], floor: 'oak', paint: { E: '#DDD0BC' }, top: 'c28', beams: 'y', fabric: '#e9e2d6', view: [17.6, 6.3, 140] },
+  { id: 'dressing', n: 'Dressing', lv: 0, r: [18, 7, 21, 12], floor: 'oak', top: 'c28', view: [19.5, 7.5, 0] },
+  { id: 'sdbp', n: "Salle d'eau parentale", lv: 0, r: [21, 7, 24, 12], floor: 'dalle', top: 'c28', view: [21.5, 9.9, 100] },
   { id: 'gym', n: 'Home gym', lv: 0, r: [24, 0, 31, 6], floor: 'oak', wallMat: 'stone', top: 'gym', skip: ['W'], view: [30.3, 5.4, 235] },
   // Étage
-  { id: 'ch1', n: 'Chambre enfant 1', lv: 1, r: [0, 0, 4, 6.5], floor: 'oak', wall: '#eee6da', top: 'main', accent: '#a5ad98', fabric: '#f3eee5', view: [2.5, 6.1, 200] },
-  { id: 'ch2', n: 'Chambre enfant 2', lv: 1, r: [4, 0, 8, 6.5], floor: 'oak', wall: '#efe6d8', top: 'main', accent: '#bd8a72', fabric: '#f3eee5', view: [6.1, 5.9, 215] },
-  { id: 'couloirE', n: 'Couloir étage', lv: 1, r: [0, 6.5, 8, 8], floor: 'oak', wall: '#ece0cb', top: 'main', view: [7.5, 7.3, 270] },
-  { id: 'ch3', n: 'Chambre enfant 3', lv: 1, r: [0, 8, 4, 12], floor: 'oak', wall: '#eee8de', top: 'main', accent: '#aaa4be', fabric: '#f3eee5', view: [2.1, 8.5, 330] },
-  { id: 'sdbc', n: 'Salle de bain', lv: 1, r: [4, 8, 6.8, 12], floor: 'zellige', wall: '#e8dccb', top: 'main', view: [5.4, 8.4, 0] },
-  { id: 'wcE', n: 'WC étage', lv: 1, r: [6.8, 8, 8, 12], floor: 'zellige', wall: '#e8dccb', top: 'main', view: [7.4, 8.3, 0] },
-  { id: 'mezz', n: 'Mezzanine', lv: 1, r: [8, 7, 17, 12], floor: 'oak', wall: '#efe6d6', top: 'main', holes: [[9.8, 7.5, 11, 11.4]], skip: ['S'], view: [16.2, 11.4, 225] },
-  { id: 'invite', n: 'Chambre invité', lv: 1, r: [17, 0, 24, 6.5], floor: 'oak', wall: '#efe6d8', top: 'main', em: { W: 'stone' }, fabric: '#efe7da', view: [21.6, 5.6, 235] },
-  { id: 'palier', n: 'Palier', lv: 1, r: [17, 6.5, 20.5, 9], floor: 'oak', wall: '#ece0cb', top: 'main', view: [17.5, 8, 90] },
-  { id: 'linge', n: 'Lingerie', lv: 1, r: [17, 9, 20.5, 12], floor: 'tomette', wall: '#efe9df', top: 'main', view: [18.7, 9.4, 0] },
-  { id: 'sdei', n: "Salle d'eau invité", lv: 1, r: [20.5, 6.5, 24, 12], floor: 'zellige', wall: '#e8dccb', top: 'main', view: [22, 6.9, 0] },
+  { id: 'ch1', n: 'Chambre enfant 1', lv: 1, r: [0, 0, 4, 6.5], floor: 'oak', paint: { W: '#A9B39C' }, top: 'main', accent: '#a5ad98', fabric: '#f3eee5', view: [2.5, 6.1, 200] },
+  { id: 'ch2', n: 'Chambre enfant 2', lv: 1, r: [4, 0, 8, 6.5], floor: 'oak', paint: { E: '#C99B84' }, top: 'main', accent: '#bd8a72', fabric: '#f3eee5', view: [6.1, 5.9, 215] },
+  { id: 'couloirE', n: 'Couloir étage', lv: 1, r: [0, 6.5, 8, 8], floor: 'oak', top: 'main', view: [7.5, 7.3, 270] },
+  { id: 'ch3', n: 'Chambre enfant 3', lv: 1, r: [0, 8, 4, 12], floor: 'oak', paint: { W: '#B3AEC2' }, top: 'main', accent: '#aaa4be', fabric: '#f3eee5', view: [2.1, 8.5, 330] },
+  { id: 'sdbc', n: 'Salle de bain', lv: 1, r: [4, 8, 6.8, 12], floor: 'zellige', top: 'main', view: [5.4, 8.4, 0] },
+  { id: 'wcE', n: 'WC étage', lv: 1, r: [6.8, 8, 8, 12], floor: 'zellige', top: 'main', view: [7.4, 8.3, 0] },
+  { id: 'mezz', n: 'Mezzanine', lv: 1, r: [8, 7, 17, 12], floor: 'oak', top: 'main', holes: [[9.8, 7.5, 11, 11.4]], skip: ['S'], view: [16.2, 11.4, 225] },
+  { id: 'invite', n: 'Chambre invité', lv: 1, r: [17, 0, 24, 6.5], floor: 'oak', top: 'main', em: { W: 'stone' }, fabric: '#efe7da', view: [21.6, 5.6, 235] },
+  { id: 'palier', n: 'Palier', lv: 1, r: [17, 6.5, 20.5, 9], floor: 'oak', top: 'main', view: [17.5, 8, 90] },
+  { id: 'linge', n: 'Lingerie', lv: 1, r: [17, 9, 20.5, 12], floor: 'tomette', top: 'main', view: [18.7, 9.4, 0] },
+  { id: 'sdei', n: "Salle d'eau invité", lv: 1, r: [20.5, 6.5, 24, 12], floor: 'zellige', top: 'main', view: [22, 6.9, 0] },
   // Sous-sol
   { id: 'escalier', n: 'Escalier cave', lv: -1, r: [9.6, 7, 11.2, 12], floor: 'dalle', wallMat: 'stone', top: 'cb', ceilHoles: [[9.8, 8.2, 11, 11.4]], view: [10.4, 11.8, 90] },
   { id: 'cave', n: 'Cave à vin', lv: -1, r: [11.2, 9.4, 14, 12], floor: 'tomette', wallMat: 'stone', top: 'vault', curved: true, noCeil: true, view: [11.5, 11.7, 120] },
@@ -192,6 +192,7 @@ export function buildHouse(G) {
   for (const r of ROOMS) {
     r.mats = makeRoomMats(r);
     r.g = new THREE.Group(); r.g.name = r.id; lvG[r.lv].add(r.g);
+    r.plin = new THREE.Group(); r.plin.name = 'plinthes'; r.g.add(r.plin);
     r.gUp = new THREE.Group(); G.et.add(r.gUp);          // partie haute (salon)
     r.gCeil = new THREE.Group(); (r.lv === -1 ? G.ceilSS : G.ceil0).add(r.gCeil);
   }
@@ -212,8 +213,14 @@ export function buildHouse(G) {
       const zTop = Math.min(top(a0), top(a1));
       if (!(r.id === 'mezz' && E === 'S')) segAdd(ax, c, a0, a1, base, base + Math.min(2.6, zTop - base), gaps);
       if (r.skip?.includes(E)) continue;
+      // plinthe blanche de 10 cm, interrompue aux portes et aux baies (et à leurs encadrements)
+      if (!r.wallMat) {
+        const cuts = walk.map(op => [op.a - op.w / 2 - 0.12, op.a + op.w / 2 + 0.12]).sort((p, q) => p[0] - q[0]);
+        let p = a0 + 0.1; const add = q => { if (q - p > 0.05) { const L = q - p, m = (p + q) / 2, d = c + side * 0.108; ax === 'x' ? Bf(r.plin, L, 0.1, 0.016, MAT.white, m, base, -d) : Bf(r.plin, 0.016, 0.1, L, MAT.white, d, base, -m); } };
+        for (const [u, v] of cuts) { add(u); p = Math.max(p, v); } add(a1 - 0.1);
+      }
       const em = r.em?.[E];
-      const mat = em === 'stone' ? MAT.stoneIn : r.mats.wall;
+      const mat = em === 'stone' ? r.mats.wallS : r.paint?.[E] ? r.mats.wallA : r.mats.wall;
       leaf({
         ax, c, a0, a1, side, t: 0.1, base, top, bps: BP[r.top], curved: r.curved, splits: r.top === 'main' && r.lv === 0 ? [3.1] : [],
         mats: [mat, mat], ops,
@@ -277,6 +284,7 @@ export function buildHouse(G) {
     m.rotation.z = Math.PI / 2; m.position.set((r.r[0] + r.r[2]) / 2, -1.6, -10.7); r.gCeil.add(m);
   }
 
+  for (const r of ROOMS) if (r.plin.children.length) compact(r.plin);
   buildRoofs(G);
   buildStairs(G);
   buildRails(G);

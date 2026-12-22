@@ -41,7 +41,7 @@ if (URLP.get('cinema') === '1') document.body.classList.add('cinema');
 // tone mapping : AgX par défaut (passe 3 : rendu « photo », hautes lumières qui blanchissent sans virer au jaune),
 // étalonné (saturation, contraste en puissance, exposition) ; ?tm=aces pour l'ancien rendu
 const TM = URLP.get('tm') === 'aces' ? 'aces' : 'agx';
-const [AGX_SAT, AGX_POW, AGX_EXPO] = (URLP.get('agx') || '1.2,1.45,1.2').split(',').map(Number);
+const [AGX_SAT, AGX_POW, AGX_EXPO] = (URLP.get('agx') || '1.32,1.68,1.36').split(',').map(Number);
 THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('// v = agxLook(v, look);',
   `float agxL = dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ); color = agxL + ${AGX_SAT.toFixed(3)} * ( color - agxL ); color = pow( max( color, 0.0 ), vec3( ${AGX_POW.toFixed(3)} ) );`);
 // exposition AgX : x1,4 le jour, x1,05 la nuit (sinon la nuit paraît plate et trop claire)
@@ -74,8 +74,10 @@ for (const k of ['ss', 'rdc', 'et', 'roof', 'ceil0', 'ceilSS', 'ext']) { G[k] = 
 
 // ---------- ciel, soleil ----------
 const sky = new Sky(); sky.scale.setScalar(10000); scene.add(sky);
+// ciel vu : bleu plus dense et moins laiteux (sans toucher au ciel qui sert de reflet)
+sky.material.fragmentShader = sky.material.fragmentShader.replace('gl_FragColor = vec4( retColor, 1.0 );', 'float skL = dot( retColor, vec3( 0.2126, 0.7152, 0.0722 ) ); gl_FragColor = vec4( max( mix( vec3( skL ), retColor, 1.45 ), 0.0 ) * mix( 0.62, 1.0, clamp( 0.06 / max( skL, 0.06 ), 0.0, 1.0 ) ), 1.0 );');
 const skyU = sky.material.uniforms;
-skyU.turbidity.value = 3.2; skyU.rayleigh.value = 1.1; skyU.mieCoefficient.value = 0.004; skyU.mieDirectionalG.value = 0.82;
+skyU.turbidity.value = 1.6; skyU.rayleigh.value = 1.5; skyU.mieCoefficient.value = 0.0025; skyU.mieDirectionalG.value = 0.82;
 const envScene = new THREE.Scene(); const sky2 = new Sky(); sky2.scale.setScalar(1000); envScene.add(sky2);
 sky2.material.uniforms = skyU;
 const pmrem = new THREE.PMREMGenerator(renderer);
@@ -126,7 +128,7 @@ let clayNow = 0;
 function applyFog() {
   const c = clayNow;
   scene.fog.color.copy(fogBase).lerp(CLAY_BG, c);
-  scene.fog.near = 150 + (90 - 150) * c; scene.fog.far = 2000 + (300 - 2000) * c;
+  scene.fog.near = 260 + (90 - 260) * c; scene.fog.far = 3200 + (300 - 3200) * c;
 }
 function setClay(c) {
   if (c === clayNow) return;
@@ -193,6 +195,7 @@ function updateExposure(dt) {
   expo.cur += (expo.want - expo.cur) * (1 - Math.exp(-dt / 1.5));
   renderer.toneMappingExposure = expoBase * expo.cur;
 }
+const tmpWarm = new THREE.Color(1, 0.945, 0.85);      // soleil de Provence, franc et chaud même à midi
 function setHour(h, regenEnv = true) {
   cfg.hour = h;
   const { el, dir } = sunFromHour(h);
@@ -201,8 +204,9 @@ function setHour(h, regenEnv = true) {
   const day = THREE.MathUtils.smoothstep(el / D2R, -4, 12);
   const warm = 1 - THREE.MathUtils.smoothstep(el / D2R, 2, 35);
   sun.color.setRGB(1, 1 - warm * 0.28, 1 - warm * 0.55);
-  sunI = 3.4 * day; sun.intensity = sunNow();   // pas de soleil sous terre
-  hemiBase = 0.1 + 1.0 * day; hemi.intensity = hemiBase * (1 - 0.85 * probeW);
+  sun.color.multiply(tmpWarm);
+  sunI = 4.6 * day; sun.intensity = sunNow();   // pas de soleil sous terre
+  hemiBase = 0.1 + 0.72 * day; hemi.intensity = hemiBase * (1 - 0.85 * probeW);
   hemi.color.setRGB(0.5 + 0.47 * day, 0.58 + 0.36 * day, 0.85 + 0.03 * day);
   const night = 1 - THREE.MathUtils.smoothstep(el / D2R, -6, 4);
   nightF = night;
@@ -211,7 +215,7 @@ function setHour(h, regenEnv = true) {
   expoBase = (0.82 + night * 0.35) * tmExpo(night);
   renderer.toneMappingExposure = expoBase * expo.cur;
   updateGlass(dir, day);
-  fogBase.setRGB(0.85 - night * 0.7, 0.88 - night * 0.7, 0.92 - night * 0.62); applyFog();
+  fogBase.setRGB(0.66 - night * 0.52, 0.76 - night * 0.58, 0.88 - night * 0.58); applyFog();
   // éclairages du soir
   const lit = THREE.MathUtils.smoothstep(h, 19.3, 20.6) + (h < 7 ? 1 : 0);
   setLightmapTime(day, Math.min(1, lit));
@@ -241,7 +245,11 @@ async function loadHdr() {
     // ramené à 1024 px de large : carte d'environnement de même taille (256) que celle du ciel calculé la nuit,
     // sinon tous les shaders changent de variante (et se recompilent) au coucher du soleil
     const cv2 = document.createElement('canvas'); cv2.width = 1024; cv2.height = 512;
-    cv2.getContext('2d').drawImage(t0.image, 0, 0, 1024, 512); t0.dispose();
+    const cx2 = cv2.getContext('2d', { willReadFrequently: true }); cx2.drawImage(t0.image, 0, 0, 1024, 512); t0.dispose();
+    // ciel de l'environnement presque neutre et légèrement chaud : ses reflets bleus viraient les parquets à l'ombre au violet
+    const im2 = cx2.getImageData(0, 0, 1024, 512), d2 = im2.data;
+    for (let i = 0; i < d2.length; i += 4) { const l = d2[i] * 0.2126 + d2[i + 1] * 0.7152 + d2[i + 2] * 0.0722; for (let k = 0; k < 3; k++) d2[i + k] = Math.min(255, (l + (d2[i + k] - l) * 0.35) * [1.03, 1, 0.94][k]); }
+    cx2.putImageData(im2, 0, 0);
     const t = new THREE.CanvasTexture(cv2);
     t.mapping = THREE.EquirectangularReflectionMapping; t.colorSpace = THREE.SRGBColorSpace;
     hdrEnv = pmrem.fromEquirectangular(t).texture; t.dispose();
@@ -457,15 +465,16 @@ const tick = () => new Promise(r => setTimeout(r, 0));
 // couleurs calmées : enduits moins rosés, plafonds en sapin moins jaunes, poutres moins orangées, voûte de la cave moins vive
 function calmColors() {
   hook(MAT.ceilWood, 0.6); MAT.ceilWood.color.set(0xf2ebe2);
-  hook(MAT.plasterCeil, 0.4);
   hook(MAT.beam, 0.3); hook(MAT.lambris, 0.3); hook(MAT.oakDoor, 0.2);
-  hook(MAT.stoneIn, 0.3);
+  hook(MAT.stoneIn, 0.35); MAT.stoneIn.color.setRGB(1.28, 1.25, 1.18);          // pierre intérieure éclaircie
   for (const r of ROOMS) {
     const m = r.mats; if (!m) continue;
-    if (m.plaster) hook(m.wall, 0.35);
+    if (m.plaster) hook(m.wall, 0);
+    if (m.wallS) { hook(m.wallS, 0.35); m.wallS.color.copy(MAT.stoneIn.color); }
+    if (r.wallMat === 'stone') { hook(m.wall, 0.35); m.wall.color.copy(MAT.stoneIn.color); }
     else if (r.id === 'garde') { hook(m.wall, 0.45); m.wall.color.set(0xd9cbb8); }
     else hook(m.wall, 0.3);
-    hook(m.beam, 0.3);
+    hook(m.beam, 0.3); hook(m.floor, r.floor === 'oak' || r.floor === 'chevron' ? 0.08 : 0);
   }
   // voûte de la cave (copie de la pierre intérieure posée sur le plafond de la cave)
   ROOM.cave.gCeil.traverse(o => { if (o.isMesh && o.material !== MAT.stoneIn && o.material.map === MAT.stoneIn.map) { hook(o.material, 0.45); o.material.color.set(0xb9ab98); } });
@@ -504,7 +513,7 @@ function applyCfg() {
   tuneFloors();
 }
 // reflets des sols : parquet et pierre claire un peu plus lisses, reflet de l'environnement dosé par pièce
-const FLOOR_ROUGH = { oak: 0.6, chevron: 0.6, dalle: 0.72 };   // parquet légèrement réfléchissant (reflet flou des fenêtres)
+const FLOOR_ROUGH = { oak: 0.6, chevron: 0.6, dalle: 0.72, resine: 0.32 };   // parquet légèrement réfléchissant (reflet flou des fenêtres)
 const BRIGHT = new Set(['salon', 'cuisine', 'chambre', 'gym', 'mezz', 'invite', 'ch1', 'ch2']);
 function tuneFloors() {
   for (const r of ROOMS) {

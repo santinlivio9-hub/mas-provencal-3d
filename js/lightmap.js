@@ -80,7 +80,7 @@ export function prepareLightmaps({ ROOMS, LVZ, under, MAT }) {
         if (!m.isMesh) continue;
         const mm = Array.isArray(m.material) ? m.material[0] : m.material;
         if (mm === r.mats.floor) { setUV1(m, p => floorUV(L, r, p.x, -p.z, false)); use(mm, m, 'floor'); continue; }
-        if (mm !== r.mats.wall) continue;
+        if (mm !== r.mats.wall && mm !== r.mats.wallA && mm !== r.mats.wallS) continue;
         if (m.geometry.index) m.geometry = m.geometry.toNonIndexed();
         const pos = m.geometry.attributes.position;
         let ax = Infinity, bx = -Infinity, ay = Infinity, by = -Infinity;

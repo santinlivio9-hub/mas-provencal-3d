@@ -64,6 +64,9 @@ lum = px[..., :3] @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
 cap = float(np.percentile(lum, 99.0))
 scale = np.minimum(1.0, cap / np.maximum(lum, 1e-6))[..., None]
 px[..., :3] *= scale
+# ciel presque neutre et un peu chaud : le bleu de l'HDRI virait les parquets à l'ombre au violet
+_l = (px[..., :3] @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32))[..., None]
+px[..., :3] = np.maximum(_l + (px[..., :3] - _l) * 0.25, 0) * np.array([1.05, 1.0, 0.9], dtype=np.float32)
 # luminance moyenne pondérée cosinus sur l'hémisphère haut (lignes du bas vers le haut dans Blender)
 lat = (np.arange(h) + 0.5) / h * math.pi - math.pi / 2
 wgt = np.clip(np.sin(lat), 0, None) * np.cos(lat)
