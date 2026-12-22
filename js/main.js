@@ -11,7 +11,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { MODELS } from './models.js';
 import { buildTextures, MAT, T, setFloor } from './tex.js';
-import { buildHouse, ROOMS, ROOM, SEGS, INTER, ANIM, STAIRS, stairZ, floorExists, roomAt, LVZ, inRect, OPENINGS, isExterior, under } from './house.js';
+import { buildHouse, ROOMS, ROOM, SEGS, INTER, ANIM, STAIRS, stairZ, floorExists, roomAt, LVZ, inRect, OPENINGS, isExterior, under, FIXED } from './house.js';
 import { LM, prepareLightmaps, loadLightmaps, setLightmapTime, PROBE, probeFor } from './lightmap.js';
 import { createGrass } from './veg.js';
 import { initKTX, KTX } from './ktx.js';
@@ -490,7 +490,7 @@ const tick = () => new Promise(r => setTimeout(r, 0));
 // couleurs calmées : enduits moins rosés, plafonds en sapin moins jaunes, poutres moins orangées, voûte de la cave moins vive
 function calmColors() {
   hook(MAT.ceilWood, 0.6); MAT.ceilWood.color.set(0xf2ebe2);
-  hook(MAT.beam, 0.3); hook(MAT.lambris, 0.3); hook(MAT.oakDoor, 0.2);
+  hook(MAT.beam, 0.3); hook(MAT.lambris, 0.3); hook(MAT.oakDoor, 0.2); hook(MAT.oakPlank, 0.35);
   hook(MAT.stoneIn, 0.35); MAT.stoneIn.color.setRGB(1.28, 1.25, 1.18);          // pierre intérieure éclaircie
   for (const r of ROOMS) {
     const m = r.mats; if (!m) continue;
@@ -851,6 +851,7 @@ let shellCut = false;
 function setShells(vis) {
   for (const r of ROOMS) { const v = !vis || vis.has(r.id); if (r.g.visible !== v) r.g.visible = r.gUp.visible = r.gCeil.visible = v; }
   for (const d of DOORS) { const v = !vis || vis.has(d.a) || vis.has(d.b); if (d.g.visible !== v) d.g.visible = v; }
+  for (const g of Object.values(FIXED)) g.visible = !vis || vis.size > 0;      // boiseries : masquées seulement de très loin
   shellCut = !!vis;
 }
 // ordre de chargement des modèles : la pièce, ses voisines, puis (visite guidée) les pièces des prochains arrêts
@@ -1323,9 +1324,10 @@ function loop() {
   if (pendingTour && (MODELS.done >= MODELS.total || clock.elapsedTime > 60) && frame > 30) { pendingTour = false; tour.start(); }
   let moving = false;
   for (const a of ANIM) {
-    if (Math.abs(a.target - a.cur) < 1e-3) continue;
+    if (Math.abs(a.target - a.cur) < 1e-3 && !a.v) continue;
     moving = true;
     if (a.speed) a.cur += Math.sign(a.target - a.cur) * Math.min(Math.abs(a.target - a.cur), a.speed * dt * 4);
+    else if (a.soft) { for (let n = Math.ceil(dt / 0.02), h = dt / n; n-- > 0;) { a.v += ((a.target - a.cur) * 11 - a.v * 6.6) * h; a.cur += a.v * h; } if (Math.abs(a.target - a.cur) < 0.003 && Math.abs(a.v) < 0.02) { a.cur = a.target; a.v = 0; } }
     else a.cur += (a.target - a.cur) * Math.min(1, dt * 5);
     if (a.prop === 'ry') a.o.rotation.y = a.cur; else a.o.position.x = a.cur;
   }

@@ -220,9 +220,9 @@ export function decorate() {
   item('ch3', 'mobile', 1.9, 9.6, 0, g => mobile(g, 2.35, 2.72), { fixed: true });
   onWall('ch3', 'W', 10.7, 'etagere', g => { shelf(g, 1.2, 1.35, 0.2); books(g, -0.3, 1.378, 0.11, 0.45); globe(g, 0.35, 1.378, 0.11); });
   // salles d'eau
-  item('sdbp', 'panier', 21.4, 8.55, 0, g => { basket(g, 0, 0, 0.21, 0.34); for (let i = 0; i < 5; i++) { const a = i * 1.257, c = C(g, 0.05, 0.05, 0.34, [MAT.linenW, MAT.linenB][i % 2], Math.cos(a) * 0.1, 0.24, Math.sin(a) * 0.1, 14); c.rotation.x = 0.08; } });
+  item('sdbp', 'panier', 21.4, 8.05, 0, g => { basket(g, 0, 0, 0.21, 0.34); for (let i = 0; i < 5; i++) { const a = i * 1.257, c = C(g, 0.05, 0.05, 0.34, [MAT.linenW, MAT.linenB][i % 2], Math.cos(a) * 0.1, 0.24, Math.sin(a) * 0.1, 14); c.rotation.x = 0.08; } });
   item('sdbc', 'echelle-serviettes', 6.62, 9.35, 270, g => { for (const s of [-1, 1]) { const p = B(g, 0.03, 1.7, 0.03, MAT.oakFurn, s * 0.22, 0.85, 0); p.rotation.x = -0.12; } for (let i = 0; i < 5; i++) B(g, 0.44, 0.02, 0.02, MAT.oakFurn, 0, 0.3 + i * 0.32, -Math.tan(0.12) * (0.3 + i * 0.32 - 0.85)); hungTowel(g, 0, 0.94, 0, 0.36, 0.42, MAT.linenW); hungTowel(g, 0, 1.58, -0.088, 0.34, 0.36, MAT.olive); });
-  item('sdbc', 'panier', 4.4, 8.4, 0, g => { basket(g); towelStack(g, 0, 0.14, 0, 3, 0.26); }); item('sdbc', 'plante', 6.45, 8.45, 0, g => { C(g, 0.12, 0.09, 0.2, MAT.terracotta, 0, 0.1, 0, 20); model(g, 'calathea_orbifolia_01', { y: 0.17, s: 0.8 }); });
+  item('sdbc', 'panier', 4.4, 8.4, 0, g => { basket(g); towelStack(g, 0, 0.14, 0, 3, 0.26); }); item('sdbc', 'plante', 6.4, 10.15, 0, g => { C(g, 0.12, 0.09, 0.2, MAT.terracotta, 0, 0.1, 0, 20); model(g, 'calathea_orbifolia_01', { y: 0.17, s: 0.8 }); });
   onWall('sdei', 'W', 10.2, 'serviettes', g => { pegRail(g, 0.7, 1.6, 3); hungTowel(g, -0.2, 1.58, 0.09, 0.2, 0.5, MAT.linenW); hungTowel(g, 0.22, 1.58, 0.09, 0.2, 0.42, MAT.linenB); });
   item('sdei', 'panier', 20.92, 11.55, 0, g => { basket(g); towelStack(g, 0, 0.14, 0, 3, 0.26); }); item('sdei', 'plante', 23.65, 9.95, 0, g => { C(g, 0.13, 0.1, 0.24, MAT.ceramic, 0, 0.12, 0, 20); model(g, 'calathea_orbifolia_01', { y: 0.2, s: 0.85 }); });
   onWall('wc', 'E', 10.9, 'cadres', g => { framed(g, 3, 0.38, -0.28, 1.6); framed(g, 0, 0.38, 0.28, 1.6); });

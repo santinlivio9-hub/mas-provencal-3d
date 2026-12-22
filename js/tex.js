@@ -254,6 +254,23 @@ function zellige(S, meters, seed, base, tile = 0.1) {
   return toTex(c, meters);
 }
 
+// rampe linéaire 0 → 1 : ombre propre des moulures, codée dans la coordonnée u (voir menuiserie.js)
+function shadeRamp() { const d = new Uint8Array(256 * 4); for (let i = 0; i < 256; i++) d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = i, d[i * 4 + 3] = 255; const t = new THREE.DataTexture(d, 256, 1); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; }
+// faïence blanc cassé 10 × 10 cm, joints fins de 2 mm : couleur, relief des bords, brillance (joint mat)
+function faience(S = 512, meters = 0.5, tile = 0.1) {
+  const [c, x] = cv(S), [h, hx] = cv(S), [q, qx] = cv(S), r = rng(77), n = Math.round(meters / tile), p = S / n, j = 1.1;
+  x.fillStyle = '#cfc8ba'; x.fillRect(0, 0, S, S); hx.fillStyle = '#000'; hx.fillRect(0, 0, S, S); qx.fillStyle = '#00d000'; qx.fillRect(0, 0, S, S);
+  for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) {
+    const v = 0.965 + r() * 0.05; x.fillStyle = rgb([240, 235, 224], v); x.fillRect(i * p + j, k * p + j, p - 2 * j, p - 2 * j);
+    qx.fillStyle = `rgb(0,${36 + r() * 16 | 0},0)`; qx.fillRect(i * p + j, k * p + j, p - 2 * j, p - 2 * j);
+    for (let e = 0; e < 5; e++) { hx.fillStyle = `rgb(${50 * e + 40},0,0)`; hx.fillRect(i * p + j + e, k * p + j + e, p - 2 * (j + e), p - 2 * (j + e)); }
+  }
+  const H = hx.getImageData(0, 0, S, S).data, [m, mx] = cv(S), D = mx.createImageData(S, S), at = (a, b) => H[(((b + S) % S) * S + (a + S) % S) * 4];
+  for (let b = 0; b < S; b++) for (let a = 0; a < S; a++) { const i = (b * S + a) * 4; D.data[i] = 128 - (at(a + 1, b) - at(a - 1, b)) * 0.35; D.data[i + 1] = 128 + (at(a, b + 1) - at(a, b - 1)) * 0.35; D.data[i + 2] = 250; D.data[i + 3] = 255; }
+  mx.putImageData(D, 0, 0);
+  const lin = t => { t.colorSpace = THREE.NoColorSpace; return t; };
+  return [toTex(c, meters), lin(toTex(m, meters)), lin(toTex(q, meters))];
+}
 function roofTiles(S, meters, seed) {
   const [c, x] = cv(S), [b, bx] = cv(S), ppm = S / meters, r = rng(seed);
   const colW = 0.2 * ppm, n = Math.round(S / colW), tl = 0.4 * ppm;
@@ -511,6 +528,11 @@ function buildMaterials() {
   M.black = std({ color: 0x151515, roughness: 0.5 });
   M.matBlack = std({ color: 0x222222, roughness: 0.85 });
   M.white = std({ color: 0xf2f0ec, roughness: 0.6 });
+  // menuiseries peintes (passe 6) : blanc cassé et sauge satinés ; ébrasements au ton exact des murs ; laiton brossé
+  const ramp = shadeRamp(); M.trim = std({ map: ramp, color: 0xf1ece1, roughness: 0.42, envMapIntensity: 0.7 }); M.trimSage = std({ map: ramp, color: 0xa1a993, roughness: 0.42, envMapIntensity: 0.7 });
+  M.trimWall = std({ map: ramp, color: 0xf5f1e8, roughness: 0.92, envMapIntensity: 0.5 }); M.brassDoor = std({ color: 0xdcbc80, roughness: 0.34, metalness: 1, envMapIntensity: 1.4 });
+  M.oakPlank = std({ ...pbr('veneer', { map: T.oak, roughness: 0.7 }), color: 0xc9a983, envMapIntensity: 0.5 });      // chêne massif patiné
+  { const f = faience(); M.faience = std({ map: f[0], normalMap: f[1], roughnessMap: f[2], roughness: 1, envMapIntensity: 0.9 }); }
   M.screenOff = std({ color: 0x0b0c0e, roughness: 0.15, metalness: 0.3 });
   M.mirror = std({ color: 0xffffff, roughness: 0.02, metalness: 1, envMapIntensity: 1.2 });
   M.leaf = std({ color: 0x5d6b3e, roughness: 0.9 });

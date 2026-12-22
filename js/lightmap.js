@@ -125,7 +125,7 @@ const CHUNK = THREE.ShaderChunk.lights_fragment_maps
 			lmD *= lmD * lightMapIntensity; lmE *= lmE * lightMapIntensity;
 			// jour : teinte presque neutre (même blanc dans toutes les pièces) ; taches très sombres (texels enfermés derrière
 			// un meuble ou une hotte) remontées en douceur vers un plancher proportionnel à la lumière typique de la pièce
-			lmD = mix( vec3( dot( lmD, vec3( 0.2126, 0.7152, 0.0722 ) ) ), lmD, 0.35 ) * vec3( 1.035, 1.0, 0.93 );
+			lmD = mix( vec3( dot( lmD, vec3( 0.2126, 0.7152, 0.0722 ) ) ), lmD, 0.35 ) * vec3( 1.045, 1.0, 0.90 );
 			vec2 lmL = vec2( dot( lmD, vec3( 0.2126, 0.7152, 0.0722 ) ), dot( lmE, vec3( 0.2126, 0.7152, 0.0722 ) ) );
 			vec2 lmF = sqrt( lmL * lmL + uLmFloor * uLmFloor ) * uLmNorm;
 			lmD = ( lmD + 1e-3 ) * lmF.x / ( lmL.x + 1e-3 ); lmE = ( lmE + 1e-3 ) * lmF.y / ( lmL.y + 1e-3 );

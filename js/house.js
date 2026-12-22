@@ -1,6 +1,7 @@
 // Structure du mas : pièces, murs, ouvertures, sols, plafonds, toitures, escaliers
 import * as THREE from 'three';
 import { MAT, T, pbr, makeRoomMats } from './tex.js';
+import { interiorDoor, oakLeaf, ironHandle, planks, plinth, crown, wainscot, tileBand, reveal, run, wallFrame, Shell3, LISTEL, CASING_OUT } from './menuiserie.js';
 import { PERF4, B, Bf, R, C, S, mesh, uvBox, archPath, archShape, put, compact, D2R } from './geo.js';
 
 export const LVZ = { '-1': -2.8, 0: 0, 1: 3.1 };
@@ -20,27 +21,27 @@ export const ROOMS = [
   { id: 'garage', n: 'Garage', lv: 0, r: [-10, 0, 0, 12], floor: 'resine', wallMat: 'stone', top: 'garage', skip: ['E'], view: [-1.2, 10.6, 215] },
   { id: 'cuisine', n: 'Cuisine', lv: 0, r: [0, 0, 8, 7], floor: 'oak', paint: { W: '#A9B39C' }, top: 'c28', beams: 'y', view: [7.3, 5.8, 238] },
   { id: 'cellier', n: 'Cellier', lv: 0, r: [0, 7, 4, 12], floor: 'tomette', top: 'c28', view: [2, 7.6, 20] },
-  { id: 'wc', n: 'WC et vestiaire', lv: 0, r: [4, 7, 7, 12], floor: 'tomette', top: 'c28', view: [6.4, 9.5, 300] },
+  { id: 'wc', n: 'WC et vestiaire', lv: 0, r: [4, 7, 7, 12], floor: 'tomette', top: 'c28', tile: 1.2, view: [6.4, 9.5, 300] },
   { id: 'hall', n: 'Entrée', lv: 0, r: [7, 7, 11, 12], floor: 'dalle', top: 'c28', holes: [[9.8, 8.2, 11, 11.4]], ceilHoles: [[9.8, 7.5, 11, 11.4]], beams: 'x', view: [8.6, 11.3, 170] },
   { id: 'salon', n: 'Salon', lv: 0, r: [8, 0, 17, 7], floor: 'oak', top: 'main', noCeil: true, eh: { N: 3.1 }, view: [9.2, 6.2, 128] },
-  { id: 'couloir', n: 'Couloir', lv: 0, r: [11, 7, 18, 8.2], floor: 'oak', top: 'c28', view: [11.5, 7.6, 90] },
+  { id: 'couloir', n: 'Couloir', lv: 0, r: [11, 7, 18, 8.2], floor: 'oak', top: 'c28', dado: true, view: [11.5, 7.6, 90] },
   { id: 'bureau', n: 'Bureau', lv: 0, r: [11, 8.2, 18, 12], floor: 'chevron', paint: { E: '#5F6650' }, top: 'c28', beams: 'y', view: [12, 8.9, 55] },
-  { id: 'chambre', n: 'Suite parentale', lv: 0, r: [17, 0, 24, 7], floor: 'oak', paint: { E: '#DDD0BC' }, top: 'c28', beams: 'y', fabric: '#e9e2d6', view: [17.6, 6.3, 140] },
+  { id: 'chambre', n: 'Suite parentale', lv: 0, r: [17, 0, 24, 7], floor: 'oak', paint: { E: '#F5F1E8' }, top: 'c28', beams: 'y', dado: true, fabric: '#e9e2d6', view: [17.6, 6.3, 140] },
   { id: 'dressing', n: 'Dressing', lv: 0, r: [18, 7, 21, 12], floor: 'oak', top: 'c28', view: [19.5, 7.5, 0] },
-  { id: 'sdbp', n: "Salle d'eau parentale", lv: 0, r: [21, 7, 24, 12], floor: 'dalle', top: 'c28', view: [21.5, 9.9, 100] },
+  { id: 'sdbp', n: "Salle d'eau parentale", lv: 0, r: [21, 7, 24, 12], floor: 'dalle', top: 'c28', tile: 1.2, douche: [22.42, 7.1, 23.9, 8.98], view: [21.5, 9.9, 100] },
   { id: 'gym', n: 'Home gym', lv: 0, r: [24, 0, 31, 6], floor: 'oak', wallMat: 'stone', top: 'gym', skip: ['W'], view: [30.3, 5.4, 235] },
   // Étage
   { id: 'ch1', n: 'Chambre enfant 1', lv: 1, r: [0, 0, 4, 6.5], floor: 'oak', paint: { W: '#A9B39C' }, top: 'main', accent: '#a5ad98', fabric: '#f3eee5', view: [2.5, 6.1, 200] },
   { id: 'ch2', n: 'Chambre enfant 2', lv: 1, r: [4, 0, 8, 6.5], floor: 'oak', paint: { E: '#C99B84' }, top: 'main', accent: '#bd8a72', fabric: '#f3eee5', view: [4.75, 5.4, 140] },
   { id: 'couloirE', n: 'Couloir étage', lv: 1, r: [0, 6.5, 8, 8], floor: 'oak', top: 'main', view: [7.5, 7.3, 270] },
   { id: 'ch3', n: 'Chambre enfant 3', lv: 1, r: [0, 8, 4, 12], floor: 'oak', paint: { W: '#B3AEC2' }, top: 'main', accent: '#aaa4be', fabric: '#f3eee5', view: [2.1, 8.5, 330] },
-  { id: 'sdbc', n: 'Salle de bain', lv: 1, r: [4, 8, 6.8, 12], floor: 'zellige', top: 'main', view: [5.4, 8.4, 0] },
-  { id: 'wcE', n: 'WC étage', lv: 1, r: [6.8, 8, 8, 12], floor: 'zellige', top: 'main', view: [7.4, 8.3, 0] },
+  { id: 'sdbc', n: 'Salle de bain', lv: 1, r: [4, 8, 6.8, 12], floor: 'zellige', top: 'main', tile: 1.2, douche: [4.1, 10.45, 6.7, 11.9], view: [5.4, 8.4, 0] },
+  { id: 'wcE', n: 'WC étage', lv: 1, r: [6.8, 8, 8, 12], floor: 'zellige', top: 'main', tile: 1.2, view: [7.4, 8.3, 0] },
   { id: 'mezz', n: 'Mezzanine', lv: 1, r: [8, 7, 17, 12], floor: 'oak', top: 'main', holes: [[9.8, 7.5, 11, 11.4]], skip: ['S'], view: [11.6, 8.3, 65] },
   { id: 'invite', n: 'Chambre invité', lv: 1, r: [17, 0, 24, 6.5], floor: 'oak', top: 'main', em: { W: 'stone' }, fabric: '#efe7da', view: [21.6, 5.6, 235] },
   { id: 'palier', n: 'Palier', lv: 1, r: [17, 6.5, 20.5, 9], floor: 'oak', top: 'main', view: [17.5, 8, 90] },
   { id: 'linge', n: 'Lingerie', lv: 1, r: [17, 9, 20.5, 12], floor: 'tomette', top: 'main', view: [18.7, 9.4, 0] },
-  { id: 'sdei', n: "Salle d'eau invité", lv: 1, r: [20.5, 6.5, 24, 12], floor: 'zellige', top: 'main', view: [22, 6.9, 0] },
+  { id: 'sdei', n: "Salle d'eau invité", lv: 1, r: [20.5, 6.5, 24, 12], floor: 'zellige', top: 'main', tile: 1.2, douche: [22.6, 10.35, 23.9, 11.9], view: [22, 6.9, 0] },
   // Sous-sol
   { id: 'escalier', n: 'Escalier cave', lv: -1, r: [9.6, 7, 11.2, 12], floor: 'dalle', wallMat: 'stone', top: 'cb', ceilHoles: [[9.8, 8.2, 11, 11.4]], view: [10.4, 11.8, 90] },
   { id: 'cave', n: 'Cave à vin', lv: -1, r: [11.2, 9.4, 14, 12], floor: 'tomette', wallMat: 'stone', top: 'vault', curved: true, noCeil: true, view: [11.5, 11.7, 120] },
@@ -74,18 +75,18 @@ o(0, 'x', 12, -2.6, 2.6, 2.4, 0, 'garage', 0.4);
 o(0, 'y', -10, 6.0, 2.0, 2.2, 0, 'garage', 0.3);
 o(0, 'y', 24, 8.0, 0.7, 1.1, 1.3, 'win', 0, { frost: true });
 o(0, 'y', 31, 3.0, 5.4, 2.7, 0, 'glass');
-// RDC intérieur
-o(0, 'y', 0, 9.5, 0.9, 2.1, 0, 'door');
-o(0, 'x', 7, 2.0, 0.9, 2.1, 0, 'door', 0, { swing: -1 });            // cellier : s'ouvre dans le cellier
-o(0, 'x', 7, 7.5, 0.8, 2.1, 0, 'door');
+// RDC intérieur ; portes : d = [côté d'ouverture (±1 en y ou en x), bord des gonds (±1), angle ouvert] ; elles se rangent contre un mur libre
+o(0, 'y', 0, 9.5, 0.9, 2.1, 0, 'door', 0, { d: [1, -1, 172] });
+o(0, 'x', 7, 2.0, 0.9, 2.1, 0, 'door', 0, { d: [1, -1, 172] });
+o(0, 'x', 7, 7.5, 0.8, 2.1, 0, 'door', 0, { d: [-1, 1, 86] });        // vers la cuisine, le long du mur du salon
 o(0, 'y', 8, 3.5, 1.8, 2.45, 0, 'glassdoor', true);
 o(0, 'x', 7, 8.9, 1.6, 2.5, 0, 'open', true);
-o(0, 'y', 7, 9.5, 0.8, 2.1, 0, 'door');
+o(0, 'y', 7, 9.5, 0.8, 2.1, 0, 'door', 0, { d: [-1, -1, 172] });
 o(0, 'y', 11, 7.6, 1.0, 2.3, 0, 'open');
-o(0, 'x', 8.2, 13, 0.9, 2.1, 0, 'door', 0, { swing: -1, ang: 2.95 });   // bureau : s'ouvre dans le bureau, à plat contre le mur
-o(0, 'x', 7, 17.5, 0.8, 2.1, 0, 'door');
-o(0, 'x', 7, 19.5, 0.8, 2.1, 0, 'door');
-o(0, 'y', 21, 9.5, 0.8, 2.1, 0, 'door');
+o(0, 'x', 8.2, 13, 0.9, 2.1, 0, 'door', 0, { d: [1, -1, 172] });
+o(0, 'x', 7, 17.5, 0.8, 2.1, 0, 'door', 0, { d: [-1, 1, 172] });
+o(0, 'x', 7, 19.5, 0.8, 2.1, 0, 'door', 0, { d: [-1, 1, 172] });
+o(0, 'y', 21, 9.5, 0.8, 2.1, 0, 'door', 0, { d: [1, -1, 172] });
 // Étage extérieur
 o(1, 'x', 0, 2, 1.0, 1.1, 0.75, 'win'); o(1, 'x', 0, 6, 1.0, 1.1, 0.75, 'win');
 o(1, 'x', 0, 19, 1.1, 1.35, 0.6, 'win', true); o(1, 'x', 0, 22.5, 1.1, 1.35, 0.6, 'win', true);
@@ -96,15 +97,15 @@ o(1, 'x', 12, 18.7, 0.7, 0.8, 1.0, 'win'); o(1, 'x', 12, 22.2, 0.8, 1.0, 0.9, 'w
 o(1, 'y', 24, 3.2, 1.0, 1.2, 0.8, 'win'); o(1, 'y', 24, 9.3, 0.6, 0.9, 1.0, 'win', 0, { frost: true });
 o(1, 'y', 0, 3.2, 0.8, 0.8, 1.45, 'win'); o(1, 'y', 0, 9.6, 0.8, 0.8, 1.45, 'win');
 // Étage intérieur
-o(1, 'x', 6.5, 2, 0.8, 2.05, 0, 'door'); o(1, 'x', 6.5, 6, 0.8, 2.05, 0, 'door');
-o(1, 'x', 8, 2, 0.8, 2.05, 0, 'door'); o(1, 'x', 8, 5.4, 0.8, 2.05, 0, 'door', 0, { swing: -1 }); o(1, 'x', 8, 7.4, 0.7, 2.05, 0, 'door', 0, { swing: -1 });
+o(1, 'x', 6.5, 2, 0.8, 2.05, 0, 'door', 0, { d: [-1, -1, 172] }); o(1, 'x', 6.5, 6, 0.8, 2.05, 0, 'door', 0, { d: [-1, 1, 172] });
+o(1, 'x', 8, 2, 0.8, 2.05, 0, 'door', 0, { d: [1, -1, 172] }); o(1, 'x', 8, 5.4, 0.8, 2.05, 0, 'door', 0, { d: [1, 1, 172] }); o(1, 'x', 8, 7.4, 0.7, 2.05, 0, 'door', 0, { d: [1, -1, 88] });
 o(1, 'y', 8, 7.5, 0.9, 2.1, 0, 'open'); o(1, 'y', 17, 8.0, 1.2, 2.2, 0, 'open', 0.25);
-o(1, 'x', 6.5, 18.6, 0.8, 2.05, 0, 'door'); o(1, 'x', 9, 18.7, 0.8, 2.05, 0, 'door'); o(1, 'x', 6.5, 22, 0.8, 2.05, 0, 'door');
+o(1, 'x', 6.5, 18.6, 0.8, 2.05, 0, 'door', 0, { d: [-1, -1, 172] }); o(1, 'x', 9, 18.7, 0.8, 2.05, 0, 'door', 0, { d: [1, -1, 172] }); o(1, 'x', 6.5, 22, 0.8, 2.05, 0, 'door', 0, { d: [1, -1, 172] });
 // Sous-sol
 o(-1, 'y', 11.2, 11.5, 0.8, 2.0, 0, 'open', true);
 o(-1, 'y', 14, 10.7, 1.0, 2.0, 0, 'secret');
-o(-1, 'x', 7, 18.5, 0.8, 2.05, 0, 'door');
-o(-1, 'x', 6, 22.5, 0.9, 2.05, 0, 'door');
+o(-1, 'x', 7, 18.5, 0.8, 2.05, 0, 'door', 0, { d: [-1, 1, 172] });
+o(-1, 'x', 6, 22.5, 0.9, 2.05, 0, 'door', 0, { d: [-1, 1, 172] });
 export const OPENINGS = O;
 const WALK = new Set(['door', 'pf', 'entry', 'open', 'garage', 'glassdoor', 'secret']);
 
@@ -186,13 +187,39 @@ function pushSeg(ax, c, a0, a1, z0, z1, extra) {
   Object.assign(s, extra); SEGS.push(s); return s;
 }
 
+// boiseries fixes d'un niveau (plinthes, chambranles, dormants, ébrasements, faïence) : un seul objet par matériau pour tout le
+// niveau, au lieu de trois ou quatre par porte et par pièce
+export const FIXED = {};
+function fixedOf(G, lv) { if (!FIXED[lv]) { FIXED[lv] = new THREE.Group(); FIXED[lv].name = 'boiseries'; ({ '-1': G.ss, 0: G.rdc, 1: G.et })[lv].add(FIXED[lv]); } return FIXED[lv]; }
+// moulures d'un pan de mur : plinthe, soubassement, corniche, faïence ; arrêtées net contre chambranles et encadrements
+const stopOf = op => op.k === 'door' ? CASING_OUT : op.k === 'open' ? 0.108 : 0;
+function wallTrim(r, E, ax, c, a0, a1, side, base, ops, walk) {
+  const F = wallFrame(ax, c, side, base), b = r.trim = r.trim || new Shell3(), i0 = a0 + 0.1, i1 = a1 - 0.1;
+  const cuts = walk.map(op => [op.a - op.w / 2 - stopOf(op), op.a + op.w / 2 + stopOf(op)]).sort((p, q) => p[0] - q[0]);
+  // tronçons libres entre les ouvertures : [début, fin, onglet au début, onglet à la fin]
+  const free = []; let p = i0, m = true; for (const [u, v] of cuts) { if (u - p > 0.03) free.push([p, u, m, false]); p = Math.max(p, v); m = false; } if (i1 - p > 0.03) free.push([p, i1, m, true]);
+  const tile = r.tile;
+  for (const [u, v, m0, m1] of free) {
+    if (!tile) plinth(b, F, u, v, m0, m1);
+    if (r.dado) wainscot(b, F, u, v, m0, m1);
+  }
+  if (tile) {      // faïence à 1,20 m, jusqu'à 2,20 m autour de la douche (sous le rampant s'il est plus bas)
+    const cut = ops.map(op => [op.a - op.w / 2 - stopOf(op), op.a + op.w / 2 + stopOf(op), op.z - base - (op.k === 'win' ? 0.01 : 0), op.z - base + op.h]), T3 = r.tiles = r.tiles || new Shell3(true), q = r.douche, near = q && Math.abs((ax === 'x' ? (side > 0 ? q[1] : q[3]) : (side > 0 ? q[0] : q[2])) - c) < 0.15;
+    const d0 = near ? Math.max(i0, q[ax === 'x' ? 0 : 1]) : i1, d1 = near ? Math.min(i1, q[ax === 'x' ? 2 : 3]) : i1, tz = (a => r.eh?.[E] ?? (ax === 'x' ? TOPS[r.top](a, c) : TOPS[r.top](c, a)) - base);
+    if (d0 > i0) tileBand(T3, F, i0, d0, tile, cut); if (near) tileBand(T3, F, d0, d1, Math.min(2.2, tz(d0) - 0.06, tz(d1) - 0.06), cut); if (d1 < i1) tileBand(T3, F, d1, i1, tile, cut);
+    // listel en tête de la bande, interrompu par les baies et par la douche
+    const stop = [...cut.filter(q => q[2] < tile + 0.03 && q[3] > tile), ...(near ? [[d0, d1]] : [])].sort((p, q) => p[0] - q[0]); let w = i0, first = true;
+    for (const [u, v] of stop) { if (u - w > 0.01) run(b, F, w, u, LISTEL(tile), first, false); w = Math.max(w, v); first = false; } if (i1 - w > 0.01) run(b, F, w, i1, LISTEL(tile), first, true);
+  }
+  if (r.top === 'c28' && !r.beams) crown(b, F, i0, i1, 2.8);
+}
+
 export function buildHouse(G) {
   const lvG = { '-1': G.ss, 0: G.rdc, 1: G.et };
   // matériaux par pièce
   for (const r of ROOMS) {
     r.mats = makeRoomMats(r);
     r.g = new THREE.Group(); r.g.name = r.id; lvG[r.lv].add(r.g);
-    r.plin = new THREE.Group(); r.plin.name = 'plinthes'; r.g.add(r.plin);
     r.gUp = new THREE.Group(); G.et.add(r.gUp);          // partie haute (salon)
     r.gCeil = new THREE.Group(); (r.lv === -1 ? G.ceilSS : G.ceil0).add(r.gCeil);
   }
@@ -213,12 +240,7 @@ export function buildHouse(G) {
       const zTop = Math.min(top(a0), top(a1));
       if (!(r.id === 'mezz' && E === 'S')) segAdd(ax, c, a0, a1, base, base + Math.min(2.6, zTop - base), gaps);
       if (r.skip?.includes(E)) continue;
-      // plinthe blanche de 10 cm, interrompue aux portes et aux baies (et à leurs encadrements)
-      if (!r.wallMat) {
-        const cuts = walk.map(op => [op.a - op.w / 2 - 0.12, op.a + op.w / 2 + 0.12]).sort((p, q) => p[0] - q[0]);
-        let p = a0 + 0.1; const add = q => { if (q - p > 0.05) { const L = q - p, m = (p + q) / 2, d = c + side * 0.108; ax === 'x' ? Bf(r.plin, L, 0.1, 0.016, MAT.white, m, base, -d) : Bf(r.plin, 0.016, 0.1, L, MAT.white, d, base, -m); } };
-        for (const [u, v] of cuts) { add(u); p = Math.max(p, v); } add(a1 - 0.1);
-      }
+      if (!r.wallMat) wallTrim(r, E, ax, c, a0, a1, side, base, ops, walk);
       const em = r.em?.[E];
       const mat = em === 'stone' ? r.mats.wallS : r.paint?.[E] ? r.mats.wallA : r.mats.wall;
       leaf({
@@ -284,7 +306,7 @@ export function buildHouse(G) {
     m.rotation.z = Math.PI / 2; m.position.set((r.r[0] + r.r[2]) / 2, -1.6, -10.7); r.gCeil.add(m);
   }
 
-  for (const r of ROOMS) if (r.plin.children.length) compact(r.plin);
+  for (const r of ROOMS) { const g = fixedOf(G, r.lv); if (r.trim) g.add(r.trim.mesh(MAT.trim)); if (r.tiles) g.add(r.tiles.mesh(MAT.faience)); r.trim = r.tiles = null; }
   buildRoofs(G);
   buildStairs(G);
   buildRails(G);
@@ -444,6 +466,8 @@ function outsideSign(op) {
   return w && e ? 0 : (e ? -1 : 1);
 }
 export function isExterior(op) { return outsideSign(op) !== 0; }
+// pièces de part et d'autre d'une baie : [côté -, côté +] en repère plan
+function sidesOf(op) { const d = 0.3; return [-d, d].map(e => op.ax === 'x' ? roomAt(op.a, op.c + e, LVZ[op.lv] + 1) : roomAt(op.c + e, op.a, LVZ[op.lv] + 1)); }
 function frameAt(op, depthOff) {
   const g = new THREE.Group();
   if (op.ax === 'x') g.position.set(op.a, op.z, -op.c + depthOff);
@@ -480,34 +504,10 @@ function shutter(w, h) {
   const dg = B(g, 0.06, Math.hypot(w, h - 0.4) * 0.9, 0.025, MAT.shutter, 0, h / 2, 0.025); dg.rotation.z = Math.atan2(w, h - 0.4);
   return g;
 }
-function doorLeaf(w, h, mat, glass) {
-  const g = new THREE.Group();
-  if (glass) { const gz = glazed(w, h, 0, {}); g.add(gz); }
-  else {
-    B(g, w, h, 0.045, mat, 0, h / 2, 0);
-    // deux panneaux moulurés par face : cadre en baguette arrondie + panneau central en relief
-    const pw = w - 0.24, ph = h * 0.34;
-    for (const yc of [0.15 + ph / 2, h - 0.2 - ph / 2]) for (const f of [-1, 1]) {
-      const z = f * 0.026;
-      for (const sy of [-1, 1]) R(g, pw, 0.03, 0.012, 0.005, mat, 0, yc + sy * (ph / 2 - 0.015), z, 2);
-      for (const sx of [-1, 1]) R(g, 0.03, ph - 0.06, 0.012, 0.005, mat, sx * (pw / 2 - 0.015), yc, z, 2);
-      R(g, pw - 0.14, ph - 0.14, 0.012, 0.006, mat, 0, yc, z, 2);
-    }
-    // béquilles en laiton : rosace + poignée coudée, des deux côtés
-    for (const f of [-1, 1]) {
-      const c = C(g, 0.028, 0.028, 0.012, MAT.brass, w / 2 - 0.08, 1.0, f * 0.028, 16); c.rotation.x = Math.PI / 2;
-      const t = C(g, 0.009, 0.009, 0.05, MAT.brass, w / 2 - 0.08, 1.0, f * 0.05, 10); t.rotation.x = Math.PI / 2;
-      const l = C(g, 0.009, 0.011, 0.12, MAT.brass, w / 2 - 0.13, 1.0, f * 0.075, 10); l.rotation.z = Math.PI / 2;
-    }
-    if (PERF4) compact(g);   // un seul objet par matériau pour le vantail
-  }
-  return g;
-}
-
-function hinge(parent, leafObj, pivotU, openAng, startOpen, seg, label) {
-  const p = new THREE.Group(); p.position.x = pivotU; p.userData.keep = true; parent.add(p);
-  leafObj.position.x = -pivotU; p.add(leafObj);
-  const st = { open: startOpen, o: p, prop: 'ry', target: startOpen ? openAng : 0, cur: startOpen ? openAng : 0 };
+function hinge(parent, leafObj, pivotU, openAng, startOpen, seg, label, pivotW = 0) {
+  const p = new THREE.Group(); p.position.set(pivotU, 0, pivotW); p.userData.keep = true; parent.add(p);
+  leafObj.position.set(-pivotU, 0, -pivotW); p.add(leafObj);
+  const st = { open: startOpen, o: p, prop: 'ry', soft: true, v: 0, target: startOpen ? openAng : 0, cur: startOpen ? openAng : 0 };
   p.rotation.y = st.cur;
   ANIM.push(st);
   if (seg) seg.on = !startOpen;
@@ -525,8 +525,11 @@ function buildOpenings(G) {
     const ext = out !== 0;
     const off = ext ? out * 0.12 : 0;                 // menuiserie en retrait dans l'ébrasement
     const g = frameAt(op, off); grp.add(g); FRAMES.push(g); op.frame = g;
-    const flip = ext ? out : 1;
+    const flip = ext ? out : 1, fix = frameAt(op, off); fixedOf(G, op.lv).add(fix);     // parties fixes peintes
     const doorSeg = () => pushSeg(op.ax, op.c, op.a - op.w / 2, op.a + op.w / 2, op.z, op.z + 2.2, { on: true });
+    { const r = ext ? sidesOf(op).find(q => q) : null;
+      if (r && !r.wallMat && ['win', 'pf', 'entry'].includes(op.k)) reveal(fix, op, -out * 0.222, -out * (op.k === 'win' ? 0.02 : 0.045), op.k === 'win');
+      if (op.k === 'glassdoor') for (const e of [-1, 1]) reveal(fix, op, e * 0.102, e * 0.02, false); }
     if (op.k === 'win') {
       const gz = glazed(op.w, op.h, op.rise, {}); g.add(gz);
       if (op.frost) gz.children[1].material = MAT.glassFrost;
@@ -566,27 +569,22 @@ function buildOpenings(G) {
         hinge(g, leafG, s * op.w / 2, angOpen, true, seg, op.k === 'pf' ? 'Porte-fenêtre' : 'Porte vitrée');
       }
     } else if (op.k === 'door') {
-      const seg = doorSeg();
-      const lf = doorLeaf(op.w - 0.04, op.h - 0.02, MAT.oakDoor);
-      // swing : -1 = le vantail s'ouvre de l'autre côté du mur (dans la pièce plutôt que dans le couloir)
-      const st = hinge(g, lf, -op.w / 2 + 0.02, -(op.ang || 1.45) * (op.swing || 1), true, seg, 'Porte');
-      // chambranles
-      for (const s of [-0.075, 0.075]) {
-        B(g, 0.07, op.h + 0.06, 0.02, MAT.oakFurn, -op.w / 2 - 0.02, (op.h + 0.06) / 2, s);
-        B(g, 0.07, op.h + 0.06, 0.02, MAT.oakFurn, op.w / 2 + 0.02, (op.h + 0.06) / 2, s);
-        B(g, op.w + 0.18, 0.07, 0.02, MAT.oakFurn, 0, op.h + 0.03, s);
-      }
+      const seg = doorSeg(), k = op.ax === 'x' ? -1 : 1, [side, hand, deg] = op.d, [rA, rB] = sidesOf(op);
+      const near = [rA, rB].map(r => r?.id), style = op.lv === -1 ? 'brut' : near.includes('cuisine') || near.includes('bureau') ? 'sauge' : 'blanc';
+      // épaisseur réelle du mur : 10 cm de part et d'autre, plus les 40 cm de pierre côté garage
+      const stone = op.lv === 0 && op.ax === 'y' && op.c === 0, faces = [stone ? 0.4 : 0.1, 0.1];
+      const D = interiorDoor(fix, op, { sl: side * k, hand, deg, faces, sill: rA?.floor !== rB?.floor, style });
+      hinge(g, D.leaf, D.pivot[0], D.ang, true, seg, 'Porte', D.pivot[1]);
     } else if (op.k === 'entry') {
       const spring = op.h - op.w / 2, seg = doorSeg();
-      const lf = new THREE.Group();
-      B(lf, op.w - 0.04, spring, 0.07, MAT.oakDoor, 0, spring / 2, 0);
-      for (let i = 0; i < 3; i++) B(lf, op.w - 0.25, 0.08, 0.02, MAT.oakDark, 0, 0.4 + i * 0.75, 0.045 * flip);
-      C(lf, 0.03, 0.03, 0.18, MAT.iron, op.w / 2 - 0.14, 1.05, 0.06 * flip, 8).rotation.x = Math.PI / 2;
+      const lf = oakLeaf(-op.w / 2 + 0.02, op.w / 2 - 0.02, spring - 0.01, 0.07, -op.w / 2 + 0.02, flip, { n: 6, knocker: true });
+      ironHandle(lf, op.w / 2 - 0.13, 1.05, 0.035 * flip, flip); ironHandle(lf, op.w / 2 - 0.13, 1.05, -0.035 * flip, -flip);
       if (PERF4) compact(lf);
       hinge(g, lf, -op.w / 2 + 0.02, 1.4 * flip, false, seg, "Porte d'entrée");
       const fan = new THREE.Group(); fan.position.y = spring; g.add(fan);
       const sh = new THREE.Shape(); sh.absarc(0, 0, op.w / 2, 0, Math.PI, false);
-      const ring = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.06, bevelEnabled: false, curveSegments: 20 }), MAT.oakDoor); ring.position.z = -0.03; fan.add(ring);
+      const ring = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.06, bevelEnabled: false, curveSegments: 20 }), MAT.oakPlank); ring.position.z = -0.03; fan.add(ring);
+      B(g, op.w, 0.07, 0.09, MAT.oakPlank, 0, spring + 0.03, 0);
       // lanternes
       if (ext) for (const s of [-1, 1]) {
         const l = new THREE.Group(); l.position.set(s * (op.w / 2 + 0.45), 2.0, out * 0.5); g.add(l);
@@ -595,14 +593,13 @@ function buildOpenings(G) {
     } else if (op.k === 'garage') {
       const spring = op.h - op.rise, seg = doorSeg();
       for (const s of [-1, 1]) {
-        const lf = new THREE.Group();
-        B(lf, op.w / 2 - 0.02, spring, 0.06, MAT.oakDoor, s * (op.w / 4), spring / 2, 0);
-        for (const z of [0.35, spring - 0.35]) B(lf, op.w / 2 - 0.1, 0.12, 0.03, MAT.oakDark, s * (op.w / 4), z, 0.04 * flip);
-        B(lf, 0.06, 0.06, 0.03, MAT.iron, s * 0.12, 1.1, 0.06 * flip);
+        const lf = oakLeaf(s < 0 ? -op.w / 2 + 0.01 : 0.003, s < 0 ? -0.003 : op.w / 2 - 0.01, spring - 0.01, 0.06, s * (op.w / 2 - 0.01), flip, { n: 6 });
+        ironHandle(lf, s * 0.11, 1.1, 0.03 * flip, flip);
+        if (s > 0) Bf(lf, 0.06, spring - 0.03, 0.016, MAT.oakPlank, 0.006, 0.005, 0.037 * flip);      // battement : recouvre le joint des deux vantaux
         if (PERF4) compact(lf);
         hinge(g, lf, s * op.w / 2, s * 1.6 * flip, false, seg, 'Porte de garage');
       }
-      const top = new THREE.Mesh(new THREE.ExtrudeGeometry(archPath(new THREE.Shape(), -op.w / 2, op.w / 2, 0, op.rise, op.rise * 0.999), { depth: 0.06, bevelEnabled: false }), MAT.oakDark);
+      const top = new THREE.Mesh(new THREE.ExtrudeGeometry(archPath(new THREE.Shape(), -op.w / 2, op.w / 2, 0, op.rise, op.rise * 0.999), { depth: 0.06, bevelEnabled: false }), MAT.oakPlank);
       top.position.set(0, spring, -0.03); g.add(top);
     } else if (op.k === 'secret') {
       // casier à bouteilles pivotant (côté cave = -Z local)
@@ -673,6 +670,7 @@ function buildOpenings(G) {
     }
     const walls = new Set(WALL.values());
     for (const g of FRAMES) if (!walls.has(g.parent)) compact(g);
+    for (const g of Object.values(FIXED)) { compact(g); for (const m of g.children) if (m.isMesh) m.castShadow = false; }
     for (const w of WALL.values()) compact(w);
   }
 }

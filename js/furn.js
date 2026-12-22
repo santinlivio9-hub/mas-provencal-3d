@@ -530,10 +530,10 @@ export function buildFurniture(G) {
     B(g, 1.8, 0.02, 0.02, MAT.brass, 0, 1.3, -0.27);
     for (const s of [-1, 0, 1]) B(g, 0.02, 0.05, 0.05, MAT.brass, s * 0.88, 1.3, -0.285);          // pattes de la barre
     for (let i = 0; i < 5; i++) hangingPan(g, -0.72 + i * 0.36, 1.3, -0.27, 0.075 + (i % 3) * 0.014);
-    // crédence zellige
-    B(g, 6.2, 0.6, 0.01, MAT.zelligeV, 0, 1.2, -0.3).material = MAT.calcaire;
+    // crédence en faïence 10 × 10, joints fins
+    B(g, 6.2, 0.6, 0.01, MAT.faience, 0, 1.2, -0.297);
   }, { fixed: true });
-  item('cuisine', 'meubles-nord', 4.8, 6.68, 0, g => { baseRun(g, 4.2, MAT.cabinet, 0); upperShelves(g, 3.6); vase(g, -1.6, 0.9, 0.05, 0.9); }, { fixed: true });
+  item('cuisine', 'meubles-nord', 4.8, 6.68, 0, g => { baseRun(g, 4.2, MAT.cabinet, 0); B(g, 4.2, 0.6, 0.01, MAT.faience, 0, 1.2, -0.217); upperShelves(g, 3.6); vase(g, -1.6, 0.9, 0.05, 0.9); }, { fixed: true });
   item('cuisine', 'ilot', 3.9, 4.0, 0, g => {
     Bf(g, 2.6, 0.86, 0.9, MAT.oakFurn, 0, 0, 0);
     for (let i = 0; i < 4; i++) cabinetDoor(g, 0.6, 0.72, MAT.oakFurn, -0.975 + i * 0.65, 0.45, 0.455, 0.22);

@@ -150,7 +150,7 @@ const res = await page.evaluate(async PART => {
     if (o.userData.table) { const [w, h, d] = o.userData.table; tables.push(new T.Box3(new T.Vector3(-w / 2, 0, -d / 2), new T.Vector3(w / 2, h, d / 2)).applyMatrix4(o.matrixWorld)); }
     else if (/^(table|bureau|bureau-pc|poste-video)$/.test(o.userData.item?.type || '')) tables.push(new T.Box3().setFromObject(o));
   });
-  for (const a of M.asked) if (a.inst && /chair/.test(a.name)) { const m = new T.Matrix4().compose(new T.Vector3(a.o.x || 0, a.o.y || 0, a.o.z || 0), q0.setFromAxisAngle(up, a.o.ry || 0), new T.Vector3(1, 1, 1)); addSeat(m.premultiply(a.g.matrixWorld), label(a.g)); }
+  for (const a of M.asked) if (a.inst && /chair/.test(a.name)) { a.o = a.o || {}; const m = new T.Matrix4().compose(new T.Vector3(a.o.x || 0, a.o.y || 0, a.o.z || 0), q0.setFromAxisAngle(up, a.o.ry || 0), new T.Vector3(1, 1, 1)); addSeat(m.premultiply(a.g.matrixWorld), label(a.g)); }
   for (const s of seats) {
     let best = null, bd = 1.2;
     for (const b of tables) { if (s.y > b.max.y || s.y < b.min.y - 0.5) continue; const cx = Math.max(b.min.x, Math.min(b.max.x, s.x)), cz = Math.max(b.min.z, Math.min(b.max.z, s.z)), d = Math.hypot(cx - s.x, cz - s.z); if (d < bd) { bd = d; best = d > 0.02 ? [cx - s.x, cz - s.z] : [(b.min.x + b.max.x) / 2 - s.x, (b.min.z + b.max.z) / 2 - s.z]; } }
@@ -173,6 +173,12 @@ const res = await page.evaluate(async PART => {
     for (const s of [-1, 1]) for (const f of [0.002, 0.08, 0.5, 0.9]) { const z = op.z + 0.003 + (op.rise ? op.h - op.rise : op.h) * f; lines.push([`${s < 0 ? 'gauche' : 'droite'} à ${(z - op.z).toFixed(2)} m`, t => [s * (op.w / 2 + t), z]]); }
     if (!op.rise) for (const u of [-0.4, 0.03, 0.4]) lines.push([`linteau à ${(u * op.w).toFixed(2)} m`, t => [u * op.w, top + t]]);
     for (const [n, f] of lines) { let miss = 0, worst = 0, hit = false; for (let t = -0.06; t <= 0.06; t += 0.001) if (wall(...f(t))) { miss = 0; hit = true; } else if (hit || t > 0) worst = Math.max(worst, ++miss); if (worst > 2) out.gaps.push(`${name} ${n} : jour de ${worst} mm`); }
+    // portes intérieures : chambranle en saillie sur les deux parements et dormant sur toute l'épaisseur du mur
+    if (op.k === 'door') {
+      const stone = op.lv === 0 && op.ax === 'y' && op.c === 0, F = [[-1, stone ? 0.4 : 0.1], [1, 0.1]];
+      for (const [f, d] of F) for (const s of [-1, 1]) for (const z of [0.03, 1.1]) if (!cover(0, 2, 1, ...(f > 0 ? [d + 0.008, d + 0.03] : [-d - 0.03, -d - 0.008]))(s * (op.w / 2 + 0.03), op.z + z)) out.gaps.push(`${name} : chambranle absent côté ${f > 0 ? '+' : '-'} ${s < 0 ? 'gauche' : 'droite'}`);
+      const jamb = cover(1, 2, 0, -op.w / 2, -op.w / 2 + 0.05); let miss = 0; for (let n = -F[0][1] + 0.002; n < 0.098; n += 0.002) if (!jamb(n, op.z + 1.1)) miss += 2; if (miss > 2) out.gaps.push(`${name} : dormant absent sur ${miss} mm d'épaisseur`);
+    }
     if (op.z - LVZ[op.lv] < 0.3 && op.k !== 'win') for (const u of [-0.45, 0.02, 0.45]) { let miss = 0, worst = 0; for (let n = -0.13; n <= 0.13; n += 0.001) if (floor(u * op.w, n)) miss = 0; else worst = Math.max(worst, ++miss); if (worst > 2) out.gaps.push(`${name} sol : jour de ${worst} mm`); }
   }
   out.gaps = [...new Set(out.gaps)];

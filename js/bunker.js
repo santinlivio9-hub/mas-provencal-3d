@@ -236,7 +236,7 @@ export function buildBunker() {
     for (let x = -6; x <= 5; x += 2.2) { const b = B(g, 0.05, 0.3, 3.9, MAT.slats, x, 2.32, 0); b.rotation.z = 0.5; }
     for (const y of [-1.6, 0, 1.6]) { B(g, 14.6, 0.03, 0.06, M.laque, 0.4, 2.475, y); B(g, 14.4, 0.012, 0.035, MAT.led, 0.4, 2.455, y); }
   }, { fixed: true });
-  for (const [side, y, rot] of [['N', 5.9, 0], ['S', 2.1, 180]]) item('tir', 'mousse-' + side, 15, y, rot, g => { for (let i = 0; i < 9; i++) for (const h of [0.62, 1.72]) { B(g, 1.0, 1.0, 0.05, M.mousse, -7.2 + i * 1.8, h + 0.02, 0.03); } }, { fixed: true });
+  for (const [side, y, rot] of [['N', 5.9, 0], ['S', 2.1, 180]]) item('tir', 'mousse-' + side, 15, y, rot, g => { for (let i = 0; i < (side === 'N' ? 8 : 9); i++) for (const h of [0.62, 1.72]) { B(g, 1.0, 1.0, 0.05, M.mousse, -7.2 + i * 1.8, h + 0.02, 0.03); } }, { fixed: true });
   FX.always.push({ p: [21.0, 4.0, -0.7], c: 0xfff0dc, i: 8, d: 10 }, { p: [12, 4.0, -0.7], c: 0xfff6ea, i: 7, d: 12 });
   // cibles motorisées (clic : 15 m <-> 7 m)
   for (const y of [3.0, 5.0]) {
