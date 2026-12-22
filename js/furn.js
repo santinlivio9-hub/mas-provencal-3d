@@ -74,7 +74,7 @@ export function cushion(p, w, mat, x, y, z, rx = 0) { const c = R(p, w, w, 0.14,
 function knob(p, x, y, z) { S(p, 0.018, MAT.brass, x, y, z, 1, 1, 1, 8); }
 
 // ---------- meubles ----------
-function olivePot(k) { return g => { model(g, 'planter_pot_clay', { s: 2.4 * k }); model(g, 'island_tree_02_lo', { s: 0.3 * k, y: 0.42 * k, ry: k * 3 }); }; }
+function olivePot(k) { return g => { modelInst(g, 'planter_pot_clay', { s: 2.4 * k }); modelInst(g, 'island_tree_02_pot', { s: 0.3 * k, y: 0.42 * k, ry: k * 3 }); }; }
 function chevet(g) { model(g, 'painted_wooden_nightstand'); tableLamp(g, -0.06, 0.62, -0.05, 0.9); model(g, 'ceramic_vase_04', { x: 0.15, y: 0.62, s: 0.45 }); }
 function bed(g, w, fab, accent, L = 2.05) {
   Bf(g, w + 0.14, 0.26, L + 0.06, MAT.oakFurn, 0, 0.08, 0);

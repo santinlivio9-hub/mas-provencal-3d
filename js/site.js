@@ -16,7 +16,7 @@ const vec = (a, b) => new THREE.Vector2(a, b);
 
 // olivier à deux niveaux de détail (détaillé de près, allégé au-delà de 22 m)
 // (copies instanciées : un appel de dessin par maillage et par niveau pour tous les oliviers d'une variété)
-function olive(parent, x, y, s, name, rot) { modelInstLOD(parent, name, name + '_lo', x, y, s, rot, 22); }
+function olive(parent, x, y, s, name, rot) { modelInstLOD(parent, name, name + '_lo', x, y, s, rot, 11); }
 // ---------- paysage lointain ----------
 function landscape(G) {
   // champs autour de la propriété
@@ -206,10 +206,10 @@ function buildTerrace(G) {
   Bf(lo, 1.1, 0.35, 0.7, MAT.oakFurn, 0, 0, 0.35);
   compact(lo);
   // poteries
-  for (const [x, y, k] of [[6.7, -5.4, 1.1], [16.4, -5.5, 1.0], [7.5, -0.95, 0.9]]) { const g = new THREE.Group(); put(g, x, y, 0, x * 40); T0.add(g); model(g, 'planter_pot_clay', { s: 2.6 * k }); model(g, 'island_tree_02_lo', { s: 0.33 * k, y: 0.46 * k }); }
+  for (const [x, y, k] of [[6.7, -5.4, 1.1], [16.4, -5.5, 1.0], [7.5, -0.95, 0.9]]) { const g = new THREE.Group(); put(g, x, y, 0, x * 40); T0.add(g); modelInst(g, 'planter_pot_clay', { s: 2.6 * k }); modelInst(g, 'island_tree_02_pot', { s: 0.33 * k, y: 0.46 * k }); }
   // lanternes
   for (const x of [-0.7, 0.7]) model(tb, 'Lantern_01', { x, y: 0.79, s: 1.1 });
-  for (const [x, y] of [[8.2, -6.6], [14.8, -6.6], [5.6, -0.9]]) { const g = new THREE.Group(); put(g, x, y); T0.add(g); model(g, 'wooden_lantern_01'); }
+  for (const [x, y] of [[8.2, -6.6], [14.8, -6.6], [5.6, -0.9]]) { const g = new THREE.Group(); put(g, x, y); T0.add(g); modelInst(g, 'wooden_lantern_01'); }
 }
 export function chairRush(p, x, z, rot) {
   const c = new THREE.Group(); c.position.set(x, 0, z); c.rotation.y = rot * D2R; p.add(c);
@@ -282,8 +282,8 @@ function buildPool(G) {
   for (const x of [16.78, 22.6]) { const p = new THREE.Group(); put(p, x, -17.75, 0, x * 9); G.ext.add(p); parasol(p, cv, 1.55); compact(p); const t = new THREE.Group(); put(t, x, -16.95, 0, 30); G.ext.add(t); sideTable(t); compact(t); }
   // lanternes et bornes le long du bassin, grands pots
   const bo = new THREE.Group(); G.ext.add(bo); for (const [x, y] of [[13.3, -8.4], [20, -7.95], [26.7, -8.4], [13.3, -17.7]]) bollard(bo, x, y); compact(bo);
-  for (const [x, y] of [[26.35, -16.7], [13.4, -12.9]]) { const g = new THREE.Group(); put(g, x, y); G.ext.add(g); model(g, 'wooden_lantern_01'); }
-  for (const [x, y] of [[26.5, -17.6], [13.5, -9.2], [26.6, -9.2]]) { const g = new THREE.Group(); put(g, x, y, 0, x * 31); G.ext.add(g); model(g, 'planter_pot_clay', { s: 2.8 }); model(g, 'island_tree_02_lo', { s: 0.34, y: 0.49 }); }
+  for (const [x, y] of [[26.35, -16.7], [13.4, -12.9]]) { const g = new THREE.Group(); put(g, x, y); G.ext.add(g); modelInst(g, 'wooden_lantern_01'); }
+  for (const [x, y] of [[26.5, -17.6], [13.5, -9.2], [26.6, -9.2]]) { const g = new THREE.Group(); put(g, x, y, 0, x * 31); G.ext.add(g); modelInst(g, 'planter_pot_clay', { s: 2.8 }); modelInst(g, 'island_tree_02_pot', { s: 0.34, y: 0.49 }); }
 }
 function buildPoolHouse(G) {
   const P = new THREE.Group(); G.ext.add(P);

@@ -147,7 +147,7 @@ export function buildDrive(G) {
   // cour d'arrivée : cercle pavé et rosace
   cobbles(G, -5, 15.1, 1.75);
   // deux grands pots au portail
-  for (const x of [-7.75, -2.25]) { const g = new THREE.Group(); put(g, x, 40.7, 0, x * 40); G.ext.add(g); model(g, 'planter_pot_clay', { s: 3 }); model(g, 'island_tree_02_lo', { s: 0.38, y: 0.53 }); }
+  for (const x of [-7.75, -2.25]) { const g = new THREE.Group(); put(g, x, 40.7, 0, x * 40); G.ext.add(g); modelInst(g, 'planter_pot_clay', { s: 3 }); modelInst(g, 'island_tree_02_pot', { s: 0.38, y: 0.53 }); }
   const lav = []; for (let y = 18.7; y < 39.6; y += 0.36) for (const s of [-1, 1]) for (const [d, k] of [[0.62, 0.95], [1.05, 1.08]]) { if (d < 1 && [20.5, 24.5, 28.5, 32.5, 36.5].some((b, i) => Math.abs(y - b) < 0.3 && (i % 2 ? -1 : 1) === s)) continue; lav.push([driveX(y) + s * (DW + d) + (r() - 0.5) * 0.16, y + (r() - 0.5) * 0.2 + (d > 1 ? 0.18 : 0), k * (0.85 + r() * 0.35), r() * 6.28]); }
   return lav;
 }
@@ -179,7 +179,7 @@ export function northBeds(G, lists) {
   for (const [x, y, s, a, n] of [[3.4, 12.98, 1.9, 0.5, '07'], [6.75, 12.85, 1.5, 2, '07'], [12.0, 12.95, 2.1, 1, '07'], [17.1, 13.0, 1.8, 3, '07'], [22.6, 12.95, 2.2, 4, '07'], [2.7, 13.0, 3.6, 0, '09'], [13.0, 13.02, 4, 2, '09'], [20.3, 13.0, 3.6, 1, '09']]) modelInst(g, 'rock_' + n, { x, y: 0.02, z: -y, s, ry: a });
   for (const [x, a] of [[4.6, 0], [15.9, 1], [21.4, 2]]) modelInst(g, 'shrub_03', { x, y: 0.05, z: -12.82, s: 1.7, ry: a }); for (const [x, a] of [[1.6, 0.1], [18.6, 0]]) modelInst(g, 'shrub_04', { x, y: 0.04, z: -12.82, s: 1.8, ry: a });
   // un pot de chaque côté de l'entrée, rosier et glycine sur la façade
-  for (const x of [7.75, 10.25]) { const q = new THREE.Group(); put(q, x, 12.95, 0, x * 50); G.ext.add(q); model(q, 'planter_pot_clay', { s: 2.7 }); model(q, 'island_tree_02_lo', { s: 0.32, y: 0.47 }); }
+  for (const x of [7.75, 10.25]) { const q = new THREE.Group(); put(q, x, 12.95, 0, x * 50); G.ext.add(q); modelInst(q, 'planter_pot_clay', { s: 2.7 }); modelInst(q, 'island_tree_02_pot', { s: 0.32, y: 0.47 }); }
   climber(G.ext, [[7.35, 12.44, 0], [7.4, 12.44, 1.2], [7.25, 12.44, 2.4], [7.9, 12.44, 3.0], [9.0, 12.44, 3.12], [10.2, 12.44, 3.0]], { cell: 0, flower: 5, n: 62, seed: 4, w: 0.45 });
   climber(G.ext, [[16.7, 12.44, 0.05], [16.8, 12.44, 1.6], [16.5, 12.44, 3.0], [17.4, 12.44, 3.5], [18.7, 12.44, 3.4]], { cell: 4, flower: 3, n: 60, seed: 8, w: 0.55 });
 }

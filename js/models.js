@@ -111,9 +111,11 @@ function buildInst(src, list, name) {
     p.g.updateWorldMatrix(true, false);
     const top = topOf(p.g); top.updateWorldMatrix(true, false);
     const M = new THREE.Matrix4().copy(top.matrixWorld).invert().multiply(p.g.matrixWorld).multiply(localMatrix(p.o));
-    (byTop.get(top) || byTop.set(top, []).get(top)).push(M);
+    // dehors : un lot par carré de 30 m, pour que le test de champ de vision serve encore
+    const key = top.name === 'ext' ? 'd' + Math.floor(M.elements[12] / 30) + ',' + Math.floor(M.elements[14] / 30) : top;
+    (byTop.get(key) || byTop.set(key, { top, Ms: [] }).get(key)).Ms.push(M);
   }
-  for (const [top, Ms] of byTop) src.traverse(c => {
+  for (const { top, Ms } of byTop.values()) src.traverse(c => {
     if (!c.isMesh) return;
     const im = new THREE.InstancedMesh(c.geometry, c.material, Ms.length);
     Ms.forEach((M, i) => im.setMatrixAt(i, new THREE.Matrix4().multiplyMatrices(M, c.matrixWorld)));

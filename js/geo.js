@@ -162,6 +162,36 @@ export function compact(group) {
   }
   return group;
 }
+// regroupe les objets fixes d'un niveau par matériau et par carré de `zone` mètres (jardin, toiture) ;
+// restent à part : objets animés, cliquables, transparents, précalculés, copies instanciées, grands terrains
+export function mergeStatic(group, zone, skip) {
+  group.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(group.matrixWorld).invert(), bk = new Map(), c = new THREE.Vector3();
+  const visit = o => {
+    for (const ch of o.children) {
+      if (skip.has(ch) || ch.userData.keep || ch.isLOD || !ch.visible || ch.userData.glb) continue;
+      const m = ch.material, g = ch.geometry;
+      if (ch.isMesh && !ch.isInstancedMesh && !Array.isArray(m) && !m.transparent && !ch.userData.interact && !g.attributes.uv1 && !g.attributes.color && g.attributes.normal && ch.layers.mask === 1 && !ch.children.length) {
+        if (!g.boundingSphere) g.computeBoundingSphere();
+        if (g.boundingSphere.radius < zone) {
+          c.copy(g.boundingSphere.center).applyMatrix4(ch.matrixWorld);
+          const k = [m.uuid, ch.castShadow, ch.receiveShadow, ch.renderOrder, Math.floor(c.x / zone), Math.floor(c.z / zone)].join();
+          (bk.get(k) || bk.set(k, []).get(k)).push(ch);
+        }
+      }
+      if (ch.children.length) visit(ch);
+    }
+  };
+  visit(group); let n = 0;
+  for (const L of bk.values()) {
+    if (L.length < 2) continue;
+    const gs = L.map(o => { const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)); if (o.matrixWorld.determinant() < 0) flip(g); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); g.morphAttributes = {}; if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2)); g.clearGroups(); return g; });
+    const g = mergeGeometries(gs, false); if (!g) continue;
+    const a = L[0], m = mesh(g, a.material, a.castShadow); m.receiveShadow = a.receiveShadow; m.renderOrder = a.renderOrder; m.customDepthMaterial = a.customDepthMaterial; group.add(m);
+    for (const o of L) o.parent.remove(o); n += L.length - 1;
+  }
+  return n;
+}
 function slice(g, start, count) {
   const out = new THREE.BufferGeometry();
   for (const k of ['position', 'normal', 'uv']) {
@@ -184,7 +214,7 @@ function flip(g) {
 // passe 4 : au-delà de 24 copies, découpage en tuiles de 12 m (le test de champ de vision marche tuile par tuile)
 // et chaque tuile est masquée en visite au-delà d'une distance liée à la taille de l'objet (VEG_TILES)
 export const VEG_TILES = [];
-const TILE = 12;
+const TILE = 12, TILE_CARDS = 40;       // feuillage en cartes : tuiles plus grandes, moins d'appels de dessin
 function oneInst(geo, mat, mats, cast) {
   const im = new THREE.InstancedMesh(geo, mat, mats.length);
   mats.forEach((m, i) => im.setMatrixAt(i, m));
@@ -194,8 +224,8 @@ function oneInst(geo, mat, mats, cast) {
 }
 export function instanced(geo, mat, mats, cast = true) {
   if (!PERF4 || mats.length <= 24) return oneInst(geo, mat, mats, cast);
-  const cells = new Map(), v = new THREE.Vector3();
-  for (const m of mats) { v.setFromMatrixPosition(m); const k = Math.floor(v.x / TILE) + ',' + Math.floor(v.z / TILE); (cells.get(k) || cells.set(k, []).get(k)).push(m); }
+  const cells = new Map(), v = new THREE.Vector3(), TL = geo.userData.cards ? TILE_CARDS : TILE;
+  for (const m of mats) { v.setFromMatrixPosition(m); const k = Math.floor(v.x / TL) + ',' + Math.floor(v.z / TL); (cells.get(k) || cells.set(k, []).get(k)).push(m); }
   if (!geo.boundingSphere) geo.computeBoundingSphere();
   const far = Math.max(30, geo.boundingSphere.radius * 60), g = new THREE.Group();
   for (const list of cells.values()) { const im = oneInst(geo, mat, list, cast); g.add(im); VEG_TILES.push({ im, far, c: null, r: 0 }); }

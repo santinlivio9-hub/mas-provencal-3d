@@ -17,7 +17,7 @@ import { createGrass } from './veg.js';
 import { initKTX, KTX } from './ktx.js';
 import { buildSite, SITE } from './site.js';
 import { buildFurniture, ITEMS, FX, LIB, item } from './furn.js';
-import { put, D2R, PERF4, cullVegTiles } from './geo.js';
+import { put, D2R, PERF4, cullVegTiles, mergeStatic, compact } from './geo.js';
 import { createTour } from './tour.js';
 import { LOOK, hook, hookTree, CLAY_BG } from './look.js';
 import { createVitrine } from './vitrine.js';
@@ -111,7 +111,7 @@ const MOON_DIR = new THREE.Vector3(Math.sin(140 * D2R) * Math.cos(32 * D2R), Mat
 const moon = new THREE.Mesh(new THREE.SphereGeometry(16, 24, 12), new THREE.MeshBasicMaterial({ color: 0xf4f0e2, fog: false }));
 moon.visible = false; scene.add(moon);
 const moonLight = new THREE.DirectionalLight(0x9db2e8, 0); moonLight.position.copy(MOON_DIR).multiplyScalar(100); scene.add(moonLight);
-let nightF = 0, poolGlow = [];
+let nightF = 0, poolGlow = [], farShell = null;
 let shadowBox = { cx: 8, cy: -4, size: 60 };
 const VS = 6;                               // demi-cadrage des ombres en visite (≈12 m autour du joueur)
 const SHADOW_ORBIT = isTouch ? 2048 : 4096, SHADOW_VISIT = isTouch ? 1024 : 2048;
@@ -226,6 +226,7 @@ function setHour(h, regenEnv = true) {
   // piscine : eau légèrement lumineuse et halos des spots à la surface
   if (MAT.water) { MAT.water.emissive.setHex(0x0b6470); MAT.water.emissiveIntensity = lit * 0.55; }
   for (const g of poolGlow) g.material.opacity = lit * 0.7;
+  if (farShell) farShell.material.emissiveIntensity = lit * 0.55;   // fenêtres éclairées le soir, vues de loin
   placeShadow();
   useHdr = hdrEnv && el / D2R > 7;
   if (useHdr) scene.environment = hdrEnv;
@@ -375,6 +376,14 @@ async function init() {
   buildFurniture(G);
   prog(0.68, 'Finitions…'); await tick();
   setupGlass(); setupContact(); tuneFloors();
+  if (PERF4) {
+    noSmallShadows(G.ext);
+    const skip = new Set([...ANIM.map(a => a.o), ...INTER, SITE.water, SITE.caustic]);
+    mergeStatic(G.ext, 60, skip); mergeStatic(G.roof, 60, skip);
+  }
+  buildFarShell();
+  // murs de façade : même matériau des deux côtés, un seul appel de dessin
+  scene.traverse(o => { if (o.isMesh && Array.isArray(o.material) && o.material.every(m => m === o.material[0])) { o.material = o.material[0]; o.geometry.clearGroups(); } });
   prog(0.72, 'Éclairage…'); await tick();
   const lmTargets = prepareLightmaps({ ROOMS, LVZ, under, MAT });
   if (BAKE_EXPORT) window.__lmTargets = lmTargets;
@@ -797,6 +806,7 @@ const rectDist = (r, x, y) => Math.hypot(Math.max(r[0] - x, 0, x - r[2]), Math.m
 // passe 4 : graphe des pièces reliées (baies, portes, pièces qui se touchent) pour ne garder que les voisines
 let LINKS = null, inHere = false, lodNext = 0;
 const DOORS = [];
+const isExteriorWin = op => op.k === 'win';
 function buildLinks() {
   LINKS = new Map(ROOMS.map(r => [r.id, new Set()]));
   const link = (a, b) => { if (a && b && a !== b) { LINKS.get(a.id).add(b.id); LINKS.get(b.id).add(a.id); } };
@@ -805,6 +815,8 @@ function buildLinks() {
     const ra = roomAt(x - dx, y - dy, z), rb = roomAt(x + dx, y + dy, z);
     link(ra, rb);
     if (op.frame && ra && rb && !isExterior(op)) DOORS.push({ g: op.frame, a: ra.id, b: rb.id });   // baies intérieures
+    // baies extérieures ouvrantes : dessinées avec leur pièce (les fenêtres fixes sont déjà fusionnées par façade)
+    else if (op.frame && (ra || rb) && op.frame.children.length && op.frame.parent && !isExteriorWin(op)) { const r = (ra || rb).id; DOORS.push({ g: op.frame, a: r, b: r, ext: true }); }
   }
   // pièces ouvertes l'une sur l'autre (sans baie) : rectangles qui se touchent sur au moins 0,6 m
   for (const a of ROOMS) for (const b of ROOMS) if (a !== b && a.lv === b.lv) {
@@ -839,6 +851,34 @@ function cullDetails(c) {
   if (detailN !== MODELS.done) collectDetails();
   for (const d of DETAIL) { const v = d.p.distanceTo(c) - d.r < DETAIL_D; if (d.o.visible !== v) d.o.visible = v; }
 }
+// de loin (plus de 7 m de la maison), l'intérieur n'est qu'une masse sombre derrière les vitres : un seul objet
+// remplace les cloisons, plafonds et portes intérieures (environ 250 appels de dessin)
+const NONE = new Set();
+function buildFarShell() {
+  const gs = [];
+  for (const r of ROOMS) if (r.lv >= 0) {
+    const [a, b, c, d] = r.r, h = r.lv ? 1.95 : 2.6, m = r.lv ? 1.5 : 1.0, g = new THREE.BoxGeometry(Math.max(0.5, c - a - m), h, Math.max(0.5, d - b - m));
+    g.translate((a + c) / 2, LVZ[r.lv] + h / 2 + 0.02, -(b + d) / 2); gs.push(g);
+  }
+  const N = gs.map(g => g.toNonIndexed()), n = N.reduce((s, g) => s + g.attributes.position.count, 0), P = new Float32Array(n * 3), Q = new Float32Array(n * 3); let k = 0;
+  for (const g of N) { P.set(g.attributes.position.array, k); Q.set(g.attributes.normal.array, k); k += g.attributes.position.count * 3; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Q, 3));
+  farShell = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x2c2722, emissive: 0xffb872, emissiveIntensity: 0, roughness: 1, envMapIntensity: 0.2 })); farShell.name = 'interieur-lointain'; farShell.visible = false; scene.add(farShell);
+}
+// vue de loin : portes extérieures figées dans leur position actuelle, un objet par matériau, sans la petite quincaillerie
+let farDoors = null;
+function buildFarDoors() {
+  if (farDoors) { farDoors.traverse(o => { if (!o.userData.shared) o.geometry?.dispose(); }); scene.remove(farDoors); }
+  farDoors = new THREE.Group(); farDoors.name = 'portes-lointaines'; const sz = new THREE.Vector3(), bk = new Map();
+  if (!LINKS) buildLinks();
+  for (const d of DOORS) if (d.ext) { d.g.updateWorldMatrix(true, true); d.g.traverse(o => {
+    if (!o.isMesh || o.isInstancedMesh) return; const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); if (Math.max(...g.boundingBox.getSize(sz).toArray()) < 0.25) return;
+    if (Array.isArray(o.material)) { const c = new THREE.Mesh(g, o.material); c.matrixAutoUpdate = false; c.matrix.copy(o.matrixWorld); c.receiveShadow = true; c.userData.shared = true; farDoors.add(c); return; }
+    (bk.get(o.material) || bk.set(o.material, []).get(o.material)).push(o);
+  }); }
+  for (const [m, L] of bk) { const t = new THREE.Group(); for (const o of L) { const c = new THREE.Mesh(o.geometry, m); c.matrixAutoUpdate = false; c.matrix.copy(o.matrixWorld); t.add(c); } compact(t); t.children.forEach(c => { c.renderOrder = L[0].renderOrder; c.castShadow = false; }); farDoors.add(t); }
+  scene.add(farDoors);
+}
 function cullFurniture() {
   const c = camera.position, x = c.x, y = -c.z, feet = c.y - 1.62;
   const lvs = new Set();
@@ -854,16 +894,19 @@ function cullFurniture() {
   const strict = PERF4 && !!here;
   // à l'intérieur, le jardin ne se voit que par les fenêtres : imposteurs d'oliviers dès 14 m, petites plantes coupées plus tôt
   if (inHere !== !!here) { inHere = !!here; MODELS.impD = inHere ? 14 : undefined; MODELS.updateLOD?.(true, c); }
-  if (strict) setShells(extra); else if (shellCut) setShells(null);
+  const away = PERF4 && outside && cullKey !== 'ss' && farShell && rectDist([-10, 0, 31, 12], x, y) > 7 && c.y < 9;
+  if (farShell && farShell.visible !== !!away) farShell.visible = !!away;
+  if (away && !farDoors?.visible) { buildFarDoors(); } if (farDoors && farDoors.visible !== !!away) farDoors.visible = !!away;
+  if (away) setShells(NONE); else if (strict) setShells(extra); else if (shellCut) setShells(null);
   for (const r of ROOMS) {
     const d = rectDist(r.r, x, y);
-    const v = extra.has(r.id) || (!strict && lvs.has(r.lv) && d < 12 && !(outside && r.lv !== 0) && c.y < 9);
+    const v = extra.has(r.id) || (!strict && !away && lvs.has(r.lv) && d < 12 && !(outside && r.lv !== 0) && c.y < 9);
     if (r.fg.visible !== v) r.fg.visible = v;
   }
   if (PERF4) cullDetails(c);
   furnCulled = true;
 }
-function showAllFurniture() { for (const r of ROOMS) r.fg.visible = true; for (const d of DETAIL) d.o.visible = true; if (shellCut) setShells(null); furnCulled = false; }
+function showAllFurniture() { for (const r of ROOMS) r.fg.visible = true; for (const d of DETAIL) d.o.visible = true; if (shellCut) setShells(null); if (farShell) farShell.visible = false; if (farDoors) farDoors.visible = false; furnCulled = false; }
 function showToast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 1800); }
 
 // ---------- entrées ----------
@@ -955,7 +998,7 @@ function setupFeeds() {
 }
 let frame = 0, feedT = 0;
 function renderFeedSet(list) {
-  const cut = shellCut; if (cut) setShells(null);      // la façade entière, même quand le tri par pièce l'a masquée
+  const cut = shellCut; if (cut) setShells(null); if (farShell) farShell.visible = false; if (farDoors) farDoors.visible = false; // la façade entière, même quand le tri par pièce l'a masquée
   const keys = ['ext', 'et', 'roof', 'rdc', 'ceil0'], vis = keys.map(k => G[k].visible), sv = sky.visible, ssv = G.ss.visible, csv = G.ceilSS.visible;
   for (const k of keys) G[k].visible = true; sky.visible = true; G.ss.visible = G.ceilSS.visible = false;
   FX.screens.forEach(m => m.visible = false);
