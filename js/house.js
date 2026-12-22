@@ -39,7 +39,7 @@ export const ROOMS = [
   { id: 'sdbc', n: 'Salle de bain', lv: 1, r: [4, 8, 6.8, 12], floor: 'pierre', top: 'main', tile: 1.2, douche: [4.1, 10.45, 6.7, 11.9], view: [5.4, 8.4, 0] },
   { id: 'wcE', n: 'WC étage', lv: 1, r: [6.8, 8, 8, 12], floor: 'pierre', top: 'main', tile: 1.2, view: [7.4, 8.3, 0] },
   { id: 'mezz', n: 'Mezzanine', lv: 1, r: [8, 7, 17, 12], floor: 'oak', top: 'main', holes: [[9.8, 7.5, 11, 11.4]], skip: ['S'], view: [11.6, 8.3, 65] },
-  { id: 'invite', n: 'Chambre invité', lv: 1, r: [17, 0, 24, 6.5], floor: 'oak', top: 'main', em: { W: 'stone' }, fabric: '#efe7da', view: [21.6, 5.6, 235] },
+  { id: 'invite', n: 'Chambre invité', lv: 1, r: [17, 0, 24, 6.5], floor: 'oak', top: 'main', em: { W: 'stone' }, accent: '#868c68', fabric: '#efe7da', view: [21.6, 5.6, 235] },
   { id: 'palier', n: 'Palier', lv: 1, r: [17, 6.5, 20.5, 9], floor: 'oak', top: 'main', view: [17.5, 8, 90] },
   { id: 'linge', n: 'Lingerie', lv: 1, r: [17, 9, 20.5, 12], floor: 'tomette', top: 'main', view: [18.7, 9.4, 0] },
   { id: 'sdei', n: "Salle d'eau invité", lv: 1, r: [20.5, 6.5, 24, 12], floor: 'pierre', top: 'main', tile: 1.2, douche: [22.6, 10.35, 23.9, 11.9], view: [22, 6.9, 0] },

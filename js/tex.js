@@ -256,6 +256,8 @@ function zellige(S, meters, seed, base, tile = 0.1) {
 
 // noir dont l'opacité tombe de 1 (u = 0) à 0 (u = 1)
 function fadeOut() { const d = new Uint8Array(64 * 4); for (let i = 0; i < 64; i++) d[i * 4 + 3] = 255 * (1 - i / 63) ** 2; const t = new THREE.DataTexture(d, 64, 1); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; }
+// lueur d'une réglette : vive en haut, éteinte en bas (mélange additif)
+function glowDown() { const d = new Uint8Array(32 * 64 * 4); for (let j = 0; j < 64; j++) for (let i = 0; i < 32; i++) { const e = Math.min(1, Math.min(i, 31 - i) / 7), v = 235 * (j / 63) ** 1.7 * e * (2 - e), k = (j * 32 + i) * 4; d[k] = d[k + 1] = d[k + 2] = v; d[k + 3] = 255; } const t = new THREE.DataTexture(d, 32, 64); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; }
 // halo doux : noir au bord (mélange additif)
 function halo() { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); for (let i = 0; i <= 8; i++) { const k = 1 - i / 8, v = Math.round(255 * k * k); g.addColorStop(i / 8, `rgb(${v},${v},${v})`); } x.fillStyle = g; x.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
 // rampe linéaire 0 → 1 : ombre propre des moulures, codée dans la coordonnée u (voir menuiserie.js)
@@ -461,7 +463,7 @@ export async function buildTextures(progress, renderer) {
     () => { T.oak = planks(1024, 4, 7, [[176, 128, 84], [160, 114, 74], [186, 140, 96], [150, 104, 68]]); },
     () => { T.chevron = chevron(512, 8, [[180, 132, 88], [162, 116, 76], [190, 144, 98]]); },
     () => { T.beam = planks(512, 2, 9, [[200, 168, 130], [186, 152, 116]], 0.5, 1.9, 2.0); },
-    () => { T.tomette = tomettes(512, 10); },
+    () => { T.tomette = tomettes(512, 10); const [c, x] = cv(512); x.fillStyle = 'rgb(224,214,195)'; x.fillRect(0, 0, 512, 512); grain(x, 512, 512, { amt: 0.07, scale: 4, oct: 5, seed: 61, fine: 0.022 }); T.plan = toTex(c, 1.4); },
     () => { T.dalle = slabs(512, 2.4, 11, [222, 210, 186]); T.dalleExt = slabs(512, 3.2, 12, [214, 200, 172]); },
     () => { T.zellige = zellige(512, 0.8, 14, [226, 214, 192]); T.zelligeVert = zellige(256, 0.4, 15, [150, 168, 140]); },
     () => { [T.roof, T.roofBump] = roofTiles(512, 1.6, 16); },
@@ -522,6 +524,7 @@ function buildMaterials() {
   M.calcaire = std({ map: T.dalle, color: 0xf2e9da, roughness: 0.55, envMapIntensity: 0.6 });
   M.terracotta = std({ color: 0xb07a62, roughness: 0.9, map: T.concrete });
   M.linenW = fab({ ...pbr('linen', { map: T.fabric, roughness: 0.95 }), color: 0xf3eee5, envMapIntensity: 0.4 });
+  M.linenD = fab({ ...pbr('linen', { map: T.fabric, roughness: 0.95 }), color: 0xb3a084, envMapIntensity: 0.4 });      // lin naturel foncé
   M.linenB = fab({ ...pbr('linen', { map: T.fabric, roughness: 0.95 }), color: 0xd9ccb7, envMapIntensity: 0.4 });
   M.knit = fab({ map: T.jute, color: 0xf0e7d8, roughness: 1, envMapIntensity: 0.4 });
   M.olive = fab({ ...pbr('linen', { map: T.fabric, roughness: 0.95 }), color: 0x8a9078 });
@@ -565,6 +568,8 @@ function buildMaterials() {
   // passe 6 : chêne clair (assorti au parquet), limons et contremarches peints, pierre des marches de cave, veilleuses
   M.oakClair = std({ ...pbr('veneer', { map: T.oak, roughness: 0.55 }), envMapIntensity: 0.5 }); M.oakClair.color.setRGB(1.50, 1.74, 2.12);
   M.stairWhite = std({ color: 0xf1ece1, roughness: 0.55, envMapIntensity: 0.6 });
+  M.worktop = std({ map: T.plan, color: 0xf6ecda, roughness: 0.6, envMapIntensity: 0.5 });                       // pierre claire mate, sans joints
+  M.shelfGlow = new THREE.MeshBasicMaterial({ map: glowDown(), color: 0xffb25e, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
   M.stairStone = std({ ...pbr('plaster', { map: T.plaster, roughness: 0.8 }), envMapIntensity: 0.4 }); M.stairStone.color.setRGB(0.80, 0.70, 0.55);
   M.stepLight = new THREE.MeshStandardMaterial({ color: 0xfff0d0, emissive: 0xffc67c, emissiveIntensity: 1.6 });
   M.stepHalo = new THREE.MeshBasicMaterial({ map: halo(), color: 0xffb568, transparent: true, opacity: 0.38, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
@@ -618,7 +623,7 @@ export const WALLS = [
 export const BEAMS = [['Chêne clair', '#e4c7a2'], ['Chêne naturel', '#c19c78'], ['Chêne foncé', '#7f5d42'], ['Blanchi', '#e9e3da']];
 export const FABRICS = [['Lin beige', '#d9ccb7'], ['Lin blanc', '#f3eee5'], ['Terracotta', '#c27b5a'], ['Olive', '#8a9468'], ['Lavande', '#a9a2c8'], ['Bleu gris', '#8f9fab']];
 export const ACCENTS = [['Sauge', '#a5ad98'], ['Terracotta', '#bd8a72'], ['Lavande', '#aaa4be'], ['Bleu', '#7f97ae'], ['Moutarde', '#d2a84e'], ['Rose', '#d9a3a0']];
-export const KITCHEN = [['Vert sauge', '#9fac8e'], ['Crème', '#ece4d4'], ['Bleu gris', '#8f9ea8'], ['Olive foncé', '#6c7356'], ['Chêne naturel', '#c9a37c']];
+export const KITCHEN = [['Sauge claire', '#aeb8a2'], ['Crème', '#ece4d4'], ['Bleu gris', '#8f9ea8'], ['Olive foncé', '#6c7356'], ['Chêne naturel', '#c9a37c']];
 export const SHUTTERS = [['Sauge pâle', '#a9b49c'], ['Bleu lavande', '#9aa3c0'], ['Gris tourterelle', '#b3aca2'], ['Vert olive', '#7a805e'], ['Bois naturel', '#a98058'], ['Blanc cassé', '#ece6da']];
 export const TILES = [['Rosé', '#ffffff'], ['Ocre', '#f2d2a0'], ['Vieillies', '#c7b8a8']];
 export const FRAMES = [['Acier noir', '#1b1c1e'], ['Bronze', '#5a4632'], ['Vert anglais', '#2f3d33']];
