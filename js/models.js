@@ -22,7 +22,20 @@ function fail(name, e) { MODELS.errors.push({ name, msg: String(e?.message || e)
 // adresses particulières éventuelles (nom -> adresse) via window.MAS_MODELS ; sinon chemin standard
 const manifest = window.MAS_MODELS || {};
 function urlOf(name) { return manifest && manifest[name] ? manifest[name] : `assets/models/${name}.glb`; }
+// modèle à squelette (étau articulé) : son clone garderait les os de l'original et ne suivrait pas le meuble ; on fige la pose
+function freezeSkins(root) {
+  const L = []; root.updateMatrixWorld(true); root.traverse(o => { if (o.isSkinnedMesh) L.push(o); });
+  const v = new THREE.Vector3();
+  for (const o of L) {
+    o.skeleton.update(); const p = o.geometry.attributes.position, P = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); o.applyBoneTransform(i, v); P.set([v.x, v.y, v.z], i * 3); }
+    const g = o.geometry.clone(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); for (const k of ['skinIndex', 'skinWeight', 'normal', 'tangent']) g.deleteAttribute(k); g.computeVertexNormals(); g.boundingBox = g.boundingSphere = null;
+    const m = new THREE.Mesh(g, o.material); m.name = o.name; m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale);
+    for (const c of [...o.children]) m.add(c); o.parent.add(m); o.removeFromParent();
+  }
+}
 function prepare(g, name) {
+  freezeSkins(g.scene);
   g.scene.traverse(o => {
     if (!o.isMesh) return;
     o.castShadow = true; o.receiveShadow = true;

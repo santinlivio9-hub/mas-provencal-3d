@@ -18,7 +18,7 @@ TARGET = {'day': 0.95, 'eve': 0.5}   # éclairement Three.js visé pour un mur t
 ADAPT = 0.75         # part de l'écart entre pièces compensée (1 = toutes les pièces au même niveau, 0 = physique brut)
 WB = {'day': 1.0, 'eve': 0.45}      # part de la dominante moyenne neutralisée (1 = pièce neutre en moyenne)
 CHROMA = {'day': 0.45, 'eve': 0.7}  # saturation gardée texel par texel (la lumière garde une teinte, pas une couleur)
-WARM = {'day': (1.02, 1.0, 0.955), 'eve': (1.0, 1.0, 1.0)}      # légère chaleur ajoutée après la balance des blancs
+WARM = {'day': (1.06, 1.0, 0.90), 'eve': (1.0, 1.0, 1.0)}      # légère chaleur ajoutée après la balance des blancs
 GMAX = 3.0           # une pièce très sombre n'est pas relevée plus de 3x au-dessus du gain de référence
 os.makedirs(DST, exist_ok=True)
 meta = json.load(open(os.path.join(HERE, 'out', 'meta.json')))
@@ -82,7 +82,7 @@ def dilate(a, mask, n):
     return a
 
 LUM = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
-rooms, data, probes = {}, {}, {}
+rooms, data, probes, noisy, extra = {}, {}, {}, {}, {}
 tmp = tempfile.mkdtemp()
 # 1) débruitage + médiane de chaque pièce (texels utilisés seulement)
 for r in meta['rooms']:
@@ -93,7 +93,7 @@ for r in meta['rooms']:
         raw, mp = read_pfm(src), os.path.join(RAW, f'{rid}_mask.npy')
         mk = np.load(mp) if os.path.exists(mp) else None      # sans masque (ancien précalcul) : débruitage seul
         if mk is not None:
-            nz = noise(raw, mk)
+            nz = noise(raw, mk); noisy[rid, s] = nz
             if nz > 0.55:
                 sg = float(np.clip((nz - 0.4) * 20, 0, 7)) * r['size'] / 512; raw = smooth(raw, mk, sg)
                 print(f'{rid} {s} : bruit {nz:.2f}, lissage {sg:.1f} texels', flush=True)
@@ -109,14 +109,28 @@ for r in meta['rooms']:
         if used.any():
             mean = a[used].mean(axis=0) + 1e-6
             wb = ((float(mean @ LUM) / mean) ** WB[s]).astype(np.float32)
-        def tone(x):            # balance des blancs puis désaturation partielle (texel par texel)
-            x = x * wb; L = (x @ LUM)[..., None]
+        def tone(x, s=s):            # balance des blancs puis désaturation partielle (texel par texel)
+            w = ((mean @ LUM) / mean).astype(np.float32) if s == 'dayLamp' and used.any() else wb; s = 'day' if s == 'dayLamp' else s
+            x = x * w; L = (x @ LUM)[..., None]
             return np.maximum(L + (x - L) * CHROMA[s], 0) * np.array(WARM[s], dtype=np.float32)
+        if s == 'eve' and r['lv'] >= 0:      # la même lumière de lampes, en blanc neutre, pour l'appoint de jour (voir 1 bis)
+            extra[rid] = (tone(a, 'dayLamp'), {k: tone(np.array(v, dtype=np.float32), 'dayLamp') for k, v in PROBE[s].get(rid, {}).items()}, used)
         a = tone(a)
         probes.setdefault(rid, {})[s] = {k: tone(np.array(v, dtype=np.float32)).tolist() for k, v in PROBE[s].get(rid, {}).items()}
         lum = (a @ LUM)[used]
         data[rid, s] = (a, float(np.median(lum)) if lum.size else 1e-4)
     rooms[rid] = {}
+# 1 bis) pièces presque sans jour (couloirs, palier, chambres d'angle) : la lumière du jour y est trop rare pour un calcul propre ;
+# on y allume le plafonnier, en part croissante avec le bruit mesuré
+for rid in rooms:
+    w = float(np.clip((noisy.get((rid, 'day'), 0) - 0.55) / 0.3, 0, 1)) * 0.75
+    if w <= 0 or rid not in extra: continue
+    a, md = data[rid, 'day']; b, pb, used = extra[rid]; mb = max(float(np.median((b @ LUM)[used])), 1e-6)
+    soft = lambda x: x * (1 / np.maximum(1, (x @ LUM)[..., None] / (1.8 * mb))) ** 0.7       # halos de lampe adoucis
+    data[rid, 'day'] = ((1 - w) * a + w * soft(b) * md / mb, md)
+    for k, v in probes[rid]['day'].items():
+        if k in pb: probes[rid]['day'][k] = ((1 - w) * np.array(v) + w * soft(pb[k]) * md / mb).tolist()
+    print(f'{rid} day : plafonnier allumé, part {w:.2f}', flush=True)
 # 2) gain par pièce et par jeu : exposition « photographe » partielle autour de la médiane des pièces
 gains = {}
 for s in ('day', 'eve'):
@@ -127,6 +141,9 @@ for s in ('day', 'eve'):
         m = max(data[rid, s][1], 1e-6)
         g = min(g0 * (ref / m) ** ADAPT, g0 * GMAX)
         gains[rid, s] = min(g, 1.5 * TARGET[s] / (np.pi * m))      # une pièce très claire ne dépasse pas 1,5x la cible
+    if s == 'day':       # aucune pièce de vie sous 1,3 le jour : murs blancs lisibles jusque dans les couloirs
+        for r in meta['rooms']:
+            if r['lv'] >= 0 and r['id'] in rooms: gains[r['id'], s] = max(gains[r['id'], s], 1.3 / (np.pi * max(data[r['id'], s][1], 1e-6)))
     print(f'{s} : médiane de référence {ref:.4f}, gain de référence {g0:.1f}')
 # sous-sol : mêmes lampes jour et nuit -> même exposition
 for r in meta['rooms']:

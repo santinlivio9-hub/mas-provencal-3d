@@ -62,10 +62,10 @@ function card(cell, w, h, p, rot, c, up, tint) {
 }
 const done = parts => { const g = mergeGeometries(parts); g.userData.cards = true; return g; };
 // boules de feuillage : cartes réparties sur des ellipsoïdes, cœur sombre au centre
-function clumps(parts, list, n, size, cell, tints, seed, up = 0.35) {
+function clumps(parts, list, n, size, cell, tints, seed, up = 0.35, core = 0.4) {
   const r = rng(seed);
   for (const [x, y, z, a, b, c = a] of list) {
-    parts.push(solid(at(new THREE.IcosahedronGeometry(1, 1).scale(a * 0.4, b * 0.4, c * 0.4), x, y, z), 0x46562c));
+    if (core) parts.push(solid(at(new THREE.IcosahedronGeometry(1, 1).scale(a * core, b * core, c * core), x, y, z), 0x46562c));
     for (let i = 0; i < n; i++) {
       const u = r() * 2 - 1, f = r() * 6.283, s = Math.sqrt(1 - u * u), d = 0.62 + r() * 0.3, px = x + Math.cos(f) * s * a * d, py = y + u * b * d, pz = z + Math.sin(f) * s * c * d, k = size * (0.75 + r() * 0.5);
       const t = new THREE.Color(tints[(r() * tints.length) | 0]).multiplyScalar(0.72 + 0.34 * (0.5 + u * 0.5) + r() * 0.12);
@@ -78,7 +78,7 @@ export function fruitTree(seed, fruit) {
   const r = rng(seed), parts = [limb(0, -0.05, 0, 0.05, 0.42, 0.03, 0.15, 0.1, 0x75624e, 9), limb(0.05, 0.4, 0.03, 0.02, 0.86, 0, 0.1, 0.085, 0x75624e, 9)], cl = [];
   for (let i = 0; i < 5; i++) { const a = i * 1.257 + r() * 0.5, d = 0.55 + r() * 0.3, h = 1.65 + r() * 0.5; parts.push(limb(0.02, 0.8, 0, Math.cos(a) * d * 0.8, h - 0.1, Math.sin(a) * d * 0.8, 0.055, 0.02)); cl.push([Math.cos(a) * d, h, Math.sin(a) * d, 0.5 + r() * 0.14, 0.42 + r() * 0.1]); }
   parts.push(limb(0.05, 0.9, 0.03, 0, 2.2, 0, 0.055, 0.02)); cl.push([0, 2.3, 0, 0.58, 0.46]);
-  clumps(parts, cl, 34, 0.4, 0, [0xd8e0c0, 0xc8d4a8, 0xe6e6c6], seed + 1);
+  clumps(parts, cl, 34, 0.4, 0, [0xd8e0c0, 0xc8d4a8, 0xe6e6c6], seed + 1, 0.35, 0);
   for (let i = 0; i < 34; i++) { const [cx, cy, cz, a, b] = cl[i % cl.length], f = r() * 6.28, u = r() * 1.1 - 0.75, s = Math.sqrt(1 - u * u); parts.push(solid(at(new THREE.IcosahedronGeometry(0.043, 1), cx + Math.cos(f) * s * a * 0.95, cy + u * b * 0.95, cz + Math.sin(f) * s * a * 0.95), fruit)); }
   return done(parts);
 }

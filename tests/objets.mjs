@@ -49,6 +49,8 @@ const res = await page.evaluate(async () => {
   const got = new Map(); const per = new Map();
   __mas.scene.traverse(o => { if (o.isInstancedMesh && o.userData.inst) { const k = o.userData.instName, kk = k + '|' + o.geometry.uuid; per.set(kk, (per.get(kk) || 0) + (seen(o) ? o.count : 0)); got.set(k, per.get(kk)); } });
   for (const [k, n] of want) if ((got.get(k) || 0) !== n) out.missing.push(`${k} : ${got.get(k) || 0} copie(s) au lieu de ${n}`);
+  // un maillage à squelette cloné reste à l'origine du monde : il doit être figé au chargement (models.js)
+  __mas.scene.traverse(o => { if (o.isSkinnedMesh) out.missing.push(`${label(o)} : ${o.name} encore à squelette`); });
   // ---------- triangles en repère monde ----------
   const V = new T.Vector3(), I4 = new T.Matrix4();
   const tris = (o, f) => {

@@ -483,7 +483,7 @@ async function init() {
     window.__bakeB64 = btoa(bin);
     return { size: u8.length, meta: r.meta };
   };
-  window.__mas = { showAll: () => { setCull(''); state.mode = 'orbit'; state.level = 'all'; G.ext.visible = true; showAllFurniture(); applyLevels(); }, vit, startVitrine, exitVitrine, LOOK, setClay, ANIM, GLASS, CONTACT, DBG, feeds, cullState: () => cullKey, scene, nav, setSpeed, moveVisit, tour, SEGS, grass: () => grass, KTX, stars, MODELS, setQuality, floorAt, collide, keys, setMode, teleport, setOrbitView, setHour, renderer, state, P, ROOM, camera, orbit, applyLevels, interactAt, INTER };
+  window.__mas = { SEPARATED, showAll: () => { setCull(''); state.mode = 'orbit'; state.level = 'all'; G.ext.visible = true; showAllFurniture(); applyLevels(); }, vit, startVitrine, exitVitrine, LOOK, setClay, ANIM, GLASS, CONTACT, DBG, feeds, cullState: () => cullKey, scene, nav, setSpeed, moveVisit, tour, SEGS, grass: () => grass, KTX, stars, MODELS, setQuality, floorAt, collide, keys, setMode, teleport, setOrbitView, setHour, renderer, state, P, ROOM, camera, orbit, applyLevels, interactAt, INTER };
   loop();
 }
 const tick = () => new Promise(r => setTimeout(r, 0));
@@ -820,7 +820,7 @@ let furnCulled = false, furnNext = 0;
 const rectDist = (r, x, y) => Math.hypot(Math.max(r[0] - x, 0, x - r[2]), Math.max(r[1] - y, 0, y - r[3]));
 // passe 4 : graphe des pièces reliées (baies, portes, pièces qui se touchent) pour ne garder que les voisines
 let LINKS = null, inHere = false, lodNext = 0;
-const DOORS = [];
+const DOORS = [], SEPARATED = new Set();
 const isExteriorWin = op => op.k === 'win';
 function buildLinks() {
   LINKS = new Map(ROOMS.map(r => [r.id, new Set()]));
@@ -833,10 +833,13 @@ function buildLinks() {
     // baies extérieures ouvrantes : dessinées avec leur pièce (les fenêtres fixes sont déjà fusionnées par façade)
     else if (op.frame && (ra || rb) && op.frame.children.length && op.frame.parent && !isExteriorWin(op)) { const r = (ra || rb).id; DOORS.push({ g: op.frame, a: r, b: r, ext: true }); }
   }
-  // pièces ouvertes l'une sur l'autre (sans baie) : rectangles qui se touchent sur au moins 0,6 m
+  // pièces qui se touchent sur au moins 0,6 m : gardées si un mur manque entre elles (skip) ou si une troisième pièce les relie
+  // par des baies (vue en enfilade) ; deux pièces séparées par un mur plein ne se dessinent pas l'une l'autre
+  const byDoor = new Map([...LINKS].map(([k, v]) => [k, new Set(v)]));
+  const joined = (a, b) => a.skip || b.skip || [...byDoor.get(a.id)].some(m => byDoor.get(m).has(b.id));
   for (const a of ROOMS) for (const b of ROOMS) if (a !== b && a.lv === b.lv) {
     const ox = Math.min(a.r[2], b.r[2]) - Math.max(a.r[0], b.r[0]), oy = Math.min(a.r[3], b.r[3]) - Math.max(a.r[1], b.r[1]);
-    if ((ox > 0.6 && oy > -0.5) || (oy > 0.6 && ox > -0.5)) link(a, b);
+    if (((ox > 0.6 && oy > -0.5) || (oy > 0.6 && ox > -0.5)) && !byDoor.get(a.id).has(b.id)) { if (joined(a, b)) link(a, b); else SEPARATED.add([a.id, b.id].sort().join('/')); }
   }
   // d'un niveau à l'autre : trémies (escalier, vide sur séjour)
   const over = (h, r) => Math.min(h[2], r[2]) > Math.max(h[0], r[0]) && Math.min(h[3], r[3]) > Math.max(h[1], r[1]);
