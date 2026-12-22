@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { MAT, T, pbr, makeRoomMats } from './tex.js';
 import { interiorDoor, oakLeaf, ironHandle, planks, plinth, crown, wainscot, tileBand, reveal, run, wallFrame, Shell3, LISTEL, CASING_OUT } from './menuiserie.js';
-import { PERF4, B, Bf, R, C, S, mesh, uvBox, archPath, archShape, put, compact, D2R } from './geo.js';
+import { mainStair, wellRail, straightRail, cellarStair, haloes } from './escaliers.js';
+import { PERF4, B, Bs, Bf, R, C, S, mesh, uvBox, archPath, archShape, put, compact, D2R } from './geo.js';
 
 export const LVZ = { '-1': -2.8, 0: 0, 1: 3.1 };
 const EAVE = 5.1, PITCH = 0.3;
@@ -22,28 +23,28 @@ export const ROOMS = [
   { id: 'cuisine', n: 'Cuisine', lv: 0, r: [0, 0, 8, 7], floor: 'oak', paint: { W: '#A9B39C' }, top: 'c28', beams: 'y', view: [7.3, 5.8, 238] },
   { id: 'cellier', n: 'Cellier', lv: 0, r: [0, 7, 4, 12], floor: 'tomette', top: 'c28', view: [2, 7.6, 20] },
   { id: 'wc', n: 'WC et vestiaire', lv: 0, r: [4, 7, 7, 12], floor: 'tomette', top: 'c28', tile: 1.2, view: [6.4, 9.5, 300] },
-  { id: 'hall', n: 'Entrée', lv: 0, r: [7, 7, 11, 12], floor: 'dalle', top: 'c28', holes: [[9.8, 8.2, 11, 11.4]], ceilHoles: [[9.8, 7.5, 11, 11.4]], beams: 'x', view: [8.6, 11.3, 170] },
+  { id: 'hall', n: 'Entrée', lv: 0, r: [7, 7, 11, 12], floor: 'pierre', top: 'c28', holes: [[9.8, 8.2, 11, 11.4]], ceilHoles: [[9.8, 7.5, 11, 11.4]], beams: 'x', view: [8.6, 11.3, 170] },
   { id: 'salon', n: 'Salon', lv: 0, r: [8, 0, 17, 7], floor: 'oak', top: 'main', noCeil: true, eh: { N: 3.1 }, view: [9.2, 6.2, 128] },
   { id: 'couloir', n: 'Couloir', lv: 0, r: [11, 7, 18, 8.2], floor: 'oak', top: 'c28', dado: true, view: [11.5, 7.6, 90] },
   { id: 'bureau', n: 'Bureau', lv: 0, r: [11, 8.2, 18, 12], floor: 'chevron', paint: { E: '#5F6650' }, top: 'c28', beams: 'y', view: [12, 8.9, 55] },
   { id: 'chambre', n: 'Suite parentale', lv: 0, r: [17, 0, 24, 7], floor: 'oak', paint: { E: '#F5F1E8' }, top: 'c28', beams: 'y', dado: true, fabric: '#e9e2d6', view: [17.6, 6.3, 140] },
   { id: 'dressing', n: 'Dressing', lv: 0, r: [18, 7, 21, 12], floor: 'oak', top: 'c28', view: [19.5, 7.5, 0] },
-  { id: 'sdbp', n: "Salle d'eau parentale", lv: 0, r: [21, 7, 24, 12], floor: 'dalle', top: 'c28', tile: 1.2, douche: [22.42, 7.1, 23.9, 8.98], view: [21.5, 9.9, 100] },
+  { id: 'sdbp', n: "Salle d'eau parentale", lv: 0, r: [21, 7, 24, 12], floor: 'pierre', top: 'c28', tile: 1.2, douche: [22.42, 7.1, 23.9, 8.98], view: [21.5, 9.9, 100] },
   { id: 'gym', n: 'Home gym', lv: 0, r: [24, 0, 31, 6], floor: 'oak', wallMat: 'stone', top: 'gym', skip: ['W'], view: [30.3, 5.4, 235] },
   // Étage
   { id: 'ch1', n: 'Chambre enfant 1', lv: 1, r: [0, 0, 4, 6.5], floor: 'oak', paint: { W: '#A9B39C' }, top: 'main', accent: '#a5ad98', fabric: '#f3eee5', view: [2.5, 6.1, 200] },
   { id: 'ch2', n: 'Chambre enfant 2', lv: 1, r: [4, 0, 8, 6.5], floor: 'oak', paint: { E: '#C99B84' }, top: 'main', accent: '#bd8a72', fabric: '#f3eee5', view: [4.75, 5.4, 140] },
   { id: 'couloirE', n: 'Couloir étage', lv: 1, r: [0, 6.5, 8, 8], floor: 'oak', top: 'main', view: [7.5, 7.3, 270] },
   { id: 'ch3', n: 'Chambre enfant 3', lv: 1, r: [0, 8, 4, 12], floor: 'oak', paint: { W: '#B3AEC2' }, top: 'main', accent: '#aaa4be', fabric: '#f3eee5', view: [2.1, 8.5, 330] },
-  { id: 'sdbc', n: 'Salle de bain', lv: 1, r: [4, 8, 6.8, 12], floor: 'zellige', top: 'main', tile: 1.2, douche: [4.1, 10.45, 6.7, 11.9], view: [5.4, 8.4, 0] },
-  { id: 'wcE', n: 'WC étage', lv: 1, r: [6.8, 8, 8, 12], floor: 'zellige', top: 'main', tile: 1.2, view: [7.4, 8.3, 0] },
+  { id: 'sdbc', n: 'Salle de bain', lv: 1, r: [4, 8, 6.8, 12], floor: 'pierre', top: 'main', tile: 1.2, douche: [4.1, 10.45, 6.7, 11.9], view: [5.4, 8.4, 0] },
+  { id: 'wcE', n: 'WC étage', lv: 1, r: [6.8, 8, 8, 12], floor: 'pierre', top: 'main', tile: 1.2, view: [7.4, 8.3, 0] },
   { id: 'mezz', n: 'Mezzanine', lv: 1, r: [8, 7, 17, 12], floor: 'oak', top: 'main', holes: [[9.8, 7.5, 11, 11.4]], skip: ['S'], view: [11.6, 8.3, 65] },
   { id: 'invite', n: 'Chambre invité', lv: 1, r: [17, 0, 24, 6.5], floor: 'oak', top: 'main', em: { W: 'stone' }, fabric: '#efe7da', view: [21.6, 5.6, 235] },
   { id: 'palier', n: 'Palier', lv: 1, r: [17, 6.5, 20.5, 9], floor: 'oak', top: 'main', view: [17.5, 8, 90] },
   { id: 'linge', n: 'Lingerie', lv: 1, r: [17, 9, 20.5, 12], floor: 'tomette', top: 'main', view: [18.7, 9.4, 0] },
-  { id: 'sdei', n: "Salle d'eau invité", lv: 1, r: [20.5, 6.5, 24, 12], floor: 'zellige', top: 'main', tile: 1.2, douche: [22.6, 10.35, 23.9, 11.9], view: [22, 6.9, 0] },
+  { id: 'sdei', n: "Salle d'eau invité", lv: 1, r: [20.5, 6.5, 24, 12], floor: 'pierre', top: 'main', tile: 1.2, douche: [22.6, 10.35, 23.9, 11.9], view: [22, 6.9, 0] },
   // Sous-sol
-  { id: 'escalier', n: 'Escalier cave', lv: -1, r: [9.6, 7, 11.2, 12], floor: 'dalle', wallMat: 'stone', top: 'cb', ceilHoles: [[9.8, 8.2, 11, 11.4]], view: [10.4, 11.8, 90] },
+  { id: 'escalier', n: 'Escalier cave', lv: -1, r: [9.6, 7, 11.2, 12], floor: 'pierre', wallMat: 'stone', top: 'cb', ceilHoles: [[9.8, 8.2, 11, 11.4]], view: [10.4, 11.8, 90] },
   { id: 'cave', n: 'Cave à vin', lv: -1, r: [11.2, 9.4, 14, 12], floor: 'tomette', wallMat: 'stone', top: 'vault', curved: true, noCeil: true, view: [11.5, 11.7, 120] },
   { id: 'garde', n: 'Salle de garde', lv: -1, r: [14, 7, 19, 12], floor: 'oak', wallMat: 'lambris', top: 'cb', woodCeil: true, view: [15.8, 9.6, 55] },
   { id: 'sas', n: 'Sas acoustique', lv: -1, r: [18, 6, 23, 7], floor: 'oak', wallMat: 'slats', top: 'cb', woodCeil: true, view: [18.5, 6.5, 90] },
@@ -293,7 +294,10 @@ export function buildHouse(G) {
       if (r.beams) {
         const along = r.beams; // poutres parallèles à cet axe
         if (along === 'y') for (let x = x0 + 0.55; x < x1 - 0.3; x += 0.95) B(r.gCeil, 0.16, 0.2, y1 - y0 - 0.2, r.mats.beam, x, cz - 0.1, -(y0 + y1) / 2);
-        else for (let y = y0 + 0.55; y < y1 - 0.3; y += 0.95) B(r.gCeil, x1 - x0 - 0.2, 0.2, 0.16, r.mats.beam, (x0 + x1) / 2, cz - 0.1, -y);
+        else for (let y = y0 + 0.55; y < y1 - 0.3; y += 0.95) {      // poutre arrêtée au bord de la trémie, sinon elle traverse l'escalier
+          const h = (r.ceilHoles || []).find(h => y > h[1] - 0.1 && y < h[3] + 0.1), xe = h ? h[0] - 0.02 : x1 - 0.1;
+          B(r.gCeil, xe - x0 - 0.1, 0.2, 0.16, r.mats.beam, (x0 + 0.1 + xe) / 2, cz - 0.1, -y);
+        }
       }
     }
   }
@@ -397,28 +401,16 @@ export const STAIRS = [
 ];
 export function stairZ(s, y) { return s.z0 + (s.z1 - s.z0) * Math.min(1, Math.max(0, (y - s.y0) / (s.y1 - s.y0))); }
 function buildStairs(G) {
-  const g = new THREE.Group(); G.rdc.add(g);
-  const n = 16, s = STAIRS[0], go = (s.y1 - s.y0) / n, rise = 3.1 / n;
-  for (let i = 0; i < n; i++) {
-    const y = s.y1 - (i + 0.5) * go, z = (i + 1) * rise;
-    Bf(g, 1.18, 0.05, go + 0.03, MAT.oakFurn, 10.4, z - 0.05, -y);
-    Bf(g, 1.12, rise - 0.05, 0.02, MAT.white, 10.4, z - rise, -(y + go / 2 - 0.01));
-  }
-  const L = Math.hypot(s.y1 - s.y0, 3.1), th = Math.atan2(3.1, s.y1 - s.y0);
-  for (const x of [9.83, 10.97]) { const st = B(g, 0.06, 0.32, L + 0.2, MAT.oakFurn, x, 1.55 - 0.08, -(s.y0 + s.y1) / 2); st.rotation.x = -th; }
-  for (let y = s.y0 + 0.1; y < s.y1; y += 0.13) { const z = stairZ(s, y); B(g, 0.018, 0.9, 0.018, MAT.iron, 9.83, z + 0.5, -y); }
-  const hr = B(g, 0.06, 0.05, L + 0.1, MAT.oakDark, 9.83, 1.55 + 0.95, -(s.y0 + s.y1) / 2); hr.rotation.x = -th;
+  const g = new THREE.Group(); g.name = 'escalier-principal'; G.rdc.add(g);
+  const st = mainStair(g, STAIRS[0], stairZ), w = new THREE.Group(); w.name = 'garde-corps'; G.rdc.add(w);
+  wellRail(w, STAIRS[0], st, 3.1);
   pushSeg('y', 9.8, 8.2, 11.4, -2.8, 3.0);
-  if (PERF4) compact(g);   // marches, contremarches, barreaux : un objet par matériau
+  if (PERF4) { compact(g); compact(w); }
   // escalier de cave (pierre), sous l'escalier principal
   const c = new THREE.Group(); G.ss.add(c);
-  const s2 = STAIRS[1], n2 = 14, go2 = (s2.y1 - s2.y0) / n2, r2 = 2.8 / n2;
-  for (let i = 0; i < n2; i++) {
-    const y = s2.y1 - (i + 0.5) * go2, z = -2.8 + (i + 1) * r2;
-    Bf(c, 1.18, 0.22, go2, MAT.calcaire, 10.4, z - 0.22, -y);
-    if (z - 0.22 > -2.79) Bf(c, 1.18, z - 0.22 + 2.8, go2, MAT.stoneIn, 10.4, -2.8, -y);
-  }
+  const L = cellarStair(c, STAIRS[1], stairZ);
   if (PERF4) compact(c);
+  haloes(c, L); if (PERF4) compact(c);
   // tranche des dalles autour des trémies (sans elle, on voyait le ciel entre le sol et la coque de l'étage du dessous)
   const e = new THREE.Group(); G.rdc.add(e);
   for (const [x0, y0, x1, y1, z, h, mat] of [[9.8, 8.2, 11, 11.4, -0.31, 0.305, MAT.calcaire], [9.8, 7.5, 11, 11.4, 2.79, 0.305, MAT.white]]) {
@@ -429,29 +421,15 @@ function buildStairs(G) {
 }
 
 // ---------- garde-corps ----------
-function rail(G, x0, y0, x1, y1, z, lvG) {
-  const g = new THREE.Group(); lvG.add(g);
-  const L = Math.hypot(x1 - x0, y1 - y0), ang = Math.atan2(y1 - y0, x1 - x0);
-  for (let d = 0.06; d < L; d += 0.12) B(g, 0.016, 0.95, 0.016, MAT.iron, x0 + Math.cos(ang) * d, z + 0.48, -(y0 + Math.sin(ang) * d));
-  const top = B(g, L, 0.05, 0.06, MAT.iron, (x0 + x1) / 2, z + 0.98, -(y0 + y1) / 2); top.rotation.y = ang;
-  const bot = B(g, L, 0.03, 0.03, MAT.iron, (x0 + x1) / 2, z + 0.08, -(y0 + y1) / 2); bot.rotation.y = ang;
-  // volutes décoratives
-  for (let d = 0.5; d < L - 0.3; d += 1.2) {
-    const t = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.008, 6, 20), MAT.iron);
-    t.position.set(x0 + Math.cos(ang) * d, z + 0.75, -(y0 + Math.sin(ang) * d)); t.rotation.y = ang; g.add(t);
-  }
-  pushSeg(Math.abs(y1 - y0) < 0.01 ? 'x' : 'y', Math.abs(y1 - y0) < 0.01 ? y0 : x0, Math.abs(y1 - y0) < 0.01 ? Math.min(x0, x1) : Math.min(y0, y1), Math.abs(y1 - y0) < 0.01 ? Math.max(x0, x1) : Math.max(y0, y1), z, z + 1.2);
-  // bord de dalle
-  if (PERF4) compact(g);
-  return g;
-}
+function rail(x0, y0, x1, y1, z) { const h = Math.abs(y1 - y0) < 0.01; pushSeg(h ? 'x' : 'y', h ? y0 : x0, h ? Math.min(x0, x1) : Math.min(y0, y1), h ? Math.max(x0, x1) : Math.max(y0, y1), z, z + 1.2); }
 function buildRails(G) {
-  rail(G, 8.05, 7.04, 16.95, 7.04, 3.1, G.et);
+  const g = new THREE.Group(); G.et.add(g); straightRail(g, 8.05, 7.04, 16.95, 7.04, 3.1); if (PERF4) compact(g);
+  rail(8.05, 7.04, 16.95, 7.04, 3.1);
   // nez de dalle de la mezzanine côté salon
   Bf(G.et, 8.95, 0.3, 0.06, MAT.beam, 12.5, 2.8, -7.0);
-  rail(G, 9.8, 7.5, 9.8, 11.4, 3.1, G.et);
-  rail(G, 11, 7.5, 11, 11.4, 3.1, G.et);
-  rail(G, 9.8, 11.4, 11, 11.4, 3.1, G.et);
+  rail(9.8, 7.5, 9.8, 11.4, 3.1);
+  rail(11, 7.5, 11, 11.4, 3.1);
+  rail(9.8, 11.4, 11, 11.4, 3.1);
 }
 
 // ---------- menuiseries ----------
@@ -651,6 +629,7 @@ function buildOpenings(G) {
   }
   // encadrement en calcaire des baies libres intérieures (5 mm de saillie de chaque côté, retour dans le tableau) : arête nette
   for (const op of O) if (op.k === 'open' && op.lv >= 0) {
+    const [sA, sB] = sidesOf(op); if (sA && sB && sA.floor !== sB.floor) Bs(op.frame, op.w - 0.03, 0.005, 0.045, MAT.brassDoor, 0, 0.0035, 0).castShadow = false;      // seuil en laiton
     const e = 0.11, i = 0.012, full = op.rise >= op.w / 2 - 0.01, sh = new THREE.Shape();
     // contour en U : montants et voussure d'un seul tenant (extérieur puis intérieur)
     const arc = (w, h, r) => archPath(new THREE.Path(), -w / 2, w / 2, 0, h, r).getPoints(24).slice(1, -1);

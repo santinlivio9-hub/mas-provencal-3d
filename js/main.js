@@ -496,10 +496,10 @@ function calmColors() {
     const m = r.mats; if (!m) continue;
     if (m.plaster) hook(m.wall, 0);
     if (m.wallS) { hook(m.wallS, 0.35); m.wallS.color.copy(MAT.stoneIn.color); }
-    if (r.wallMat === 'stone') { hook(m.wall, 0.35); m.wall.color.copy(MAT.stoneIn.color); }
+    if (r.wallMat === 'stone') { hook(m.wall, 0.35); m.wall.color.copy(MAT.stoneIn.color); if (r.id === 'escalier') m.wall.color.multiplyScalar(1.15); }
     else if (r.id === 'garde') { hook(m.wall, 0.45); m.wall.color.set(0xd9cbb8); }
     else hook(m.wall, 0.3);
-    hook(m.beam, 0.3); hook(m.floor, r.floor === 'oak' || r.floor === 'chevron' ? 0.08 : 0);
+    hook(m.beam, 0.3); hook(m.floor, 0);
   }
   // voûte de la cave (copie de la pierre intérieure posée sur le plafond de la cave)
   ROOM.cave.gCeil.traverse(o => { if (o.isMesh && o.material !== MAT.stoneIn && o.material.map === MAT.stoneIn.map) { hook(o.material, 0.45); o.material.color.set(0xb9ab98); } });
@@ -931,6 +931,7 @@ function cullFurniture() {
   // à l'intérieur : la pièce, ses voisines directes et les vues ouvertes (SEE) ; ailleurs, règle de distance
   if (PERF4 && here) { if (!LINKS) buildLinks(); for (const id of LINKS.get(here.id)) extra.add(id); extra.add(here.id); }
   if (here && PIT.has(here.id)) extra.add('escalier');
+  caveBack(cullKey !== 'ss' && cullKey !== 'stair' && !extra.has('cave'));
   const strict = PERF4 && !!here;
   // à l'intérieur, le jardin ne se voit que par les fenêtres : imposteurs d'oliviers dès 14 m, petites plantes coupées plus tôt
   if (inHere !== !!here) { inHere = !!here; MODELS.impD = inHere ? 14 : undefined; MODELS.updateLOD?.(true, c); }
@@ -946,7 +947,13 @@ function cullFurniture() {
   if (PERF4) cullDetails(c, here?.id);
   furnCulled = true;
 }
-function showAllFurniture() { for (const r of ROOMS) r.fg.visible = true; for (const d of DETAIL) d.o.visible = true; if (shellCut) setShells(null); if (farShell) farShell.visible = false; if (farDoors) farDoors.visible = false; furnCulled = false; }
+// fond sombre derrière l'arche de la cave, tant que la cave n'est pas dessinée (vue plongeante depuis l'entrée)
+let caveBk = null;
+function caveBack(on) {
+  if (!caveBk) { const o = OPENINGS.find(o => o.lv === -1 && o.ax === 'y' && Math.abs(o.c - 11.2) < 0.05); if (!o) return; caveBk = new THREE.Mesh(new THREE.PlaneGeometry(o.w + 0.4, o.h + 0.4), new THREE.MeshBasicMaterial({ color: 0x1d1712 })); caveBk.rotation.y = -Math.PI / 2; caveBk.position.set(11.33, LVZ[-1] + o.h / 2, -o.a); scene.add(caveBk); }
+  if (caveBk.visible !== on) caveBk.visible = on;
+}
+function showAllFurniture() { if (caveBk) caveBk.visible = false; for (const r of ROOMS) r.fg.visible = true; for (const d of DETAIL) d.o.visible = true; if (shellCut) setShells(null); if (farShell) farShell.visible = false; if (farDoors) farDoors.visible = false; furnCulled = false; }
 function showToast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 1800); }
 
 // ---------- entrées ----------

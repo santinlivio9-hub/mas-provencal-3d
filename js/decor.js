@@ -5,7 +5,7 @@ import { MAT, T, rng } from './tex.js';
 import { model, modelInst } from './models.js';
 import { B, Bf, C, R, S, lathe, mesh, put, clothGeo, D2R } from './geo.js';
 import { ROOM } from './house.js';
-import { item, tableLamp, floorLamp, vase, books, rug, cushion, chain, hungTowel, sprig, FX } from './furn.js';
+import { item, tableLamp, floorLamp, vase, books, rug, roundRug, cushion, chain, hungTowel, sprig, FX } from './furn.js';
 
 // ---------- œuvres originales : planche de 16 dessins, un seul matériau pour tous les cadres ----------
 const CELL = 384;
@@ -184,7 +184,7 @@ export function decorate() {
   item('chambre', 'fauteuil', 18.05, 1.3, 140, g => model(g, 'GreenChair_01'));
   item('chambre', 'fauteuil', 19.55, 1.55, 220, g => model(g, 'GreenChair_01'));
   item('chambre', 'gueridon', 18.85, 2.15, 0, g => { C(g, 0.27, 0.27, 0.03, MAT.calcaire, 0, 0.5, 0, 32); C(g, 0.02, 0.02, 0.46, MAT.brass, 0, 0.255, 0, 12); C(g, 0.15, 0.17, 0.02, MAT.brass, 0, 0.01, 0, 28); vase(g, -0.08, 0.515, 0.02, 0.6); mug(g, tones()[2], 0.12, 0.515, 0.06, 0.4); });
-  item('chambre', 'tapis-salon', 18.8, 1.95, 0, g => { const m = C(g, 1.2, 1.2, 0.012, MAT.jute, 0, 0.006, 0, 48); m.castShadow = false; });
+  item('chambre', 'tapis-salon', 18.8, 1.95, 0, g => roundRug(g, 1.2));
   item('chambre', 'commode', 21.7, 6.62, 0, g => { Bf(g, 1.5, 0.76, 0.46, MAT.oakFurn, 0, 0.1, 0); for (const a of [-1, 1]) for (const b of [-1, 1]) Bf(g, 0.045, 0.1, 0.045, MAT.oakDark, a * 0.68, 0, b * 0.17); for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { B(g, 0.71, 0.225, 0.014, MAT.oakFurn, s * 0.37, 0.235 + i * 0.245, 0.236); S(g, 0.014, MAT.brass, s * 0.37, 0.235 + i * 0.245, 0.252); } tableLamp(g, -0.52, 0.86, 0, 0.95); vase(g, 0.5, 0.86, 0, 0.9); model(g, 'ornate_mirror_01', { x: 0, y: 1.12, z: 0.26, s: 1.1 }); });
   item('chambre', 'miroir-pied', 23.45, 6.2, 320, cheval);
   onWall('chambre', 'E', 3.45, 'cadres', g => { framed(g, 0, 0.42, -0.62, 2.1); framed(g, 5, 0.42, 0, 2.1); framed(g, 1, 0.42, 0.62, 2.1); });

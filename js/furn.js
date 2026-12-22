@@ -63,7 +63,26 @@ export function books(p, x, y, z, w, ry = 0) {
   let u = -w / 2; let i = 0;
   while (u < w / 2 - 0.03) { const t = 0.025 + (i * 37 % 5) * 0.008, h = 0.2 + (i * 53 % 7) * 0.015; Bf(g, t, h, 0.16, MAT.cloth[i % 8], u + t / 2, 0, 0); u += t + 0.002; i++; }
 }
-export function rug(p, w, d, mat = MAT.jute, x = 0, z = 0) { const r = B(p, w, 0.012, d, mat, x, 0.006, z); r.castShadow = false; return r; }
+// tapis : 14 mm d'épaisseur, bords arrondis, ganse tissée de 28 mm sur tout le tour et ombre douce au sol
+export function rug(p, w, d, mat = MAT.jute, x = 0, z = 0) {
+  const e = 0.028, r = B(p, w - 2 * e, 0.014, d - 2 * e, mat, x, 0.007, z); r.castShadow = false;
+  for (const s of [-1, 1]) for (const b of [B(p, w, 0.016, e, MAT.rugEdge, x, 0.008, z + s * (d - e) / 2), B(p, e, 0.016, d - 2 * e, MAT.rugEdge, x + s * (w - e) / 2, 0.008, z)]) b.castShadow = false;
+  // ombre : anneau de 7 cm dont l'opacité tombe à zéro vers l'extérieur
+  const o = 0.07, P = [], T = [], R1 = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]];
+  R1.forEach(([a, b], i) => { const [c, q] = R1[(i + 1) % 4], O = (u, v) => [u + Math.sign(u) * o, v + Math.sign(v) * o], A = O(a, b), C2 = O(c, q); for (const [k, t] of [[[a, b], 0], [[c, q], 0], [C2, 1], [[a, b], 0], [C2, 1], [A, 1]]) { P.push(x + k[0], 0.0015, z + k[1]); T.push(t, 0.5); } });
+  rugShade(p, P, T); return r;
+}
+export function roundRug(p, R0, mat = MAT.jute, x = 0, z = 0) {
+  const m = C(p, R0 - 0.028, R0 - 0.028, 0.014, mat, x, 0.007, z, 56); m.castShadow = false;
+  const t = new THREE.TorusGeometry(R0 - 0.014, 0.014, 6, 72); const b = mesh(t, MAT.rugEdge, false); b.rotation.x = Math.PI / 2; b.scale.z = 0.62; b.position.set(x, 0.0075, z); p.add(b);
+  const P = [], T = [], pt = (i, r) => { const a = i / 48 * 2 * Math.PI; return [x + Math.cos(a) * r, 0.0015, z + Math.sin(a) * r]; };
+  for (let i = 0; i < 48; i++) for (const [k, r, u] of [[i, R0, 0], [i + 1, R0, 0], [i + 1, R0 + 0.07, 1], [i, R0, 0], [i + 1, R0 + 0.07, 1], [i, R0 + 0.07, 1]]) { P.push(...pt(k, r)); T.push(u, 0.5); }
+  rugShade(p, P, T); return m;
+}
+function rugShade(p, P, T) {
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(P.map((_, i) => i % 3 === 1 ? 1 : 0), 3));
+  const m = mesh(g, MAT.rugShade, false); m.receiveShadow = false; m.renderOrder = 1; p.add(m);
+}
 function painting(p, w, h, mat, x, y, z, ry = 0) {
   const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; p.add(g);
   B(g, w + 0.08, h + 0.08, 0.035, MAT.oakDark, 0, 0, 0);

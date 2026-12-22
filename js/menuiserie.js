@@ -5,7 +5,7 @@ import { MAT } from './tex.js';
 import { B, Bf, Bs, C, S, R, mesh, compact, archPath } from './geo.js';
 
 // ---------- petit constructeur de surfaces ----------
-class Shell3 {
+export class Shell3 {
   // peinture : u = ombre propre du point (creux des moulures), lue dans la rampe MAT.trim.map ; sinon (real) UV en mètres
   constructor(real = false) { this.p = []; this.n = []; this.t = []; this.real = real; }
   tri(a, b, c, N, S) { [a, b, c].forEach((v, q) => { this.p.push(...v); this.n.push(...N); const [x, y, z] = v, [i, j, k] = N.map(Math.abs); this.t.push(...(!this.real ? [S[q], 0.5] : j > i && j > k ? [x, z] : i > k ? [z, y] : [x, y])); }); }
@@ -99,7 +99,7 @@ export function interiorDoor(g, op, { sl, hand, deg, faces, sill, style }) {
     architrave(b, c + CASING_IN, t + CASING_IN, z, f, style === 'brut' ? ARCHI_BRUT : ARCHI, clear - c);
   }
   g.add(b.mesh(paint, true));
-  if (sill) { const m = Bf(g, clear * 2 - 0.002, 0.012, zP - zN, MAT.oakFurn, 0, 0, (zP + zN) / 2); m.castShadow = false; }
+  if (sill) { const m = Bf(g, clear * 2 - 0.002, 0.012, zP - zN, MAT.oakClair, 0, 0, (zP + zN) / 2); m.castShadow = false; }
   // vantail : jeu de 3 mm sur trois côtés, 14 mm au sol
   const w = clear * 2 - 2 * gap, h = top - gap - 0.014, leaf = new THREE.Group(), hx = -hand * (w / 2 - 0.052);
   const body = new THREE.Group(); body.position.set(0, 0.014, zF - sl * T_LEAF / 2); leaf.add(body);
