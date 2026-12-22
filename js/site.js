@@ -1,9 +1,9 @@
 // Décor extérieur : terrain, paysage, végétation, piscine, terrasse, annexes
 import * as THREE from 'three';
 import { MAT, T, rng } from './tex.js';
-import { model, modelInstLOD } from './models.js';
+import { model, modelInst, modelInstLOD } from './models.js';
 import { B, Bf, C, R, S, lathe, mesh, uvBox, put, compact, instanced, mtx, blob, mergeGeometries, archPath, D2R, puffy, puffyGeo, piping } from './geo.js';
-import { cypressCards, lavenderClump } from './veg.js';
+import { foliage, spread, fruitTree, farOlive, cypress, lavender, shrub, climber, pergolaVine, buildDrive, bollard, northBeds, buildPotager, lounger, parasol, sideTable, causticTex } from './garden.js';
 
 export const SITE = { lights: {} };
 const PROP = [-30, -32, 45, 42];
@@ -13,89 +13,6 @@ function flat(parent, shape, mat, z, cast = false) {
   const m = mesh(new THREE.ShapeGeometry(shape, 4), mat, cast); m.rotation.x = -Math.PI / 2; m.position.y = z; parent.add(m); return m;
 }
 const vec = (a, b) => new THREE.Vector2(a, b);
-
-// ---------- arbres (géométries fusionnées) ----------
-function tint(g, col) {
-  const c = new THREE.Color(col), n = g.attributes.position.count, a = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
-  g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g;
-}
-function prep(g) { g = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(k)) g.deleteAttribute(k); return g; }
-function part(g, x, y, z, sx = 1, sy = sx, sz = sx, rx = 0, rz = 0, col = 0xffffff) {
-  g = prep(g.clone ? g.clone() : g);
-  const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, 0, rz)), new THREE.Vector3(sx, sy, sz));
-  g.applyMatrix4(m); return tint(g, col);
-}
-const VC = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, envMapIntensity: 0.35 });
-const VCs = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
-
-function oliveGeo() {
-  const parts = [], r = rng(4);
-  const bark = 0x6f6558;
-  parts.push(part(new THREE.CylinderGeometry(0.16, 0.26, 1.3, 7), 0, 0.65, 0, 1, 1, 1, 0.12, 0.08, bark));
-  for (let i = 0; i < 3; i++) parts.push(part(new THREE.CylinderGeometry(0.07, 0.12, 1.3, 6), Math.cos(i * 2.1) * 0.3, 1.6, Math.sin(i * 2.1) * 0.3, 1, 1, 1, Math.sin(i * 2.1) * 0.5, -Math.cos(i * 2.1) * 0.5, bark));
-  const cols = [0x76825e, 0x6a7656, 0x838e6a, 0x707c5b];
-  for (let i = 0; i < 9; i++) {
-    const a = i / 9 * Math.PI * 2, d = 0.6 + r() * 0.5;
-    parts.push(part(blob(0.7, 2, 0.3, i + 3), Math.cos(a) * d, 2.2 + r() * 0.8, Math.sin(a) * d, 1.1 + r() * 0.4, 0.7 + r() * 0.2, 1.1 + r() * 0.4, 0, 0, cols[i % 4]));
-  }
-  parts.push(part(blob(0.8, 1, 0.3, 21), 0, 2.9, 0, 1.2, 0.7, 1.2, 0, 0, 0x7c8864));
-  return mergeGeometries(parts);
-}
-function cypressGeo() {
-  // cyprès : fuseau de nombreuses petites touffes, teintes variées
-  const r = rng(5), parts = [part(new THREE.CylinderGeometry(0.08, 0.13, 1.0, 6), 0, 0.5, 0, 1, 1, 1, 0, 0, 0x5b4a3a)];
-  const cols = [0x2c3f22, 0x34492a, 0x3b5230, 0x28381e, 0x415a34];
-  for (let i = 0; i < 72; i++) {
-    const t = i / 72, h = 0.7 + t * 6.6, rad = 0.62 * Math.sin(Math.min(1, (t + 0.08) * 1.15) * Math.PI) ** 0.8 + 0.06;
-    const a = r() * 6.28, d = rad * (0.35 + r() * 0.45);
-    const sz = 0.18 + rad * 0.45 * (0.7 + r() * 0.5);
-    parts.push(part(blob(1, 0, 0.3, 100 + i), Math.cos(a) * d, h, Math.sin(a) * d, sz, sz * 1.5, sz, 0, 0, cols[(r() * cols.length) | 0]));
-  }
-  return mergeGeometries(parts);
-}
-// cyprès très léger (≈ 250 triangles au lieu de 1 464) pour le paysage et les haies lointaines :
-// fuseau à silhouette irrégulière, facettes et teintes variées pour garder l'aspect touffu
-function cypressFarGeo() {
-  const g = new THREE.CylinderGeometry(0.5, 0.5, 1, 9, 13, false); g.translate(0, 0.5, 0);
-  const p = g.attributes.position, r = rng(11);
-  for (let i = 0; i < p.count; i++) {
-    const t = p.getY(i), rad = 0.62 * Math.sin(Math.min(1, (t + 0.08) * 1.15) * Math.PI) ** 0.8 + 0.06;
-    const x = p.getX(i), z = p.getZ(i), l = Math.hypot(x, z) || 1, j = t > 0.97 ? 0.2 : 0.7 + r() * 0.6;
-    p.setXYZ(i, x / l * rad * j * 1.15, 0.4 + t * 7.2 + (r() - 0.5) * 0.25, z / l * rad * j * 1.15);
-  }
-  const ng = g.toNonIndexed(); ng.computeVertexNormals();          // normales par face : facettes = touffes
-  const q = ng.attributes.position, col = new Float32Array(q.count * 3), c = new THREE.Color(), cols = [0x2c3f22, 0x34492a, 0x3b5230, 0x28381e, 0x415a34];
-  for (let i = 0; i < q.count; i += 3) { c.setHex(cols[(r() * cols.length) | 0]); for (let k = 0; k < 3; k++) col.set([c.r, c.g, c.b], (i + k) * 3); }
-  ng.setAttribute('color', new THREE.BufferAttribute(col, 3)); ng.deleteAttribute('uv');
-  return mergeGeometries([part(new THREE.CylinderGeometry(0.08, 0.13, 1.0, 5), 0, 0.5, 0, 1, 1, 1, 0, 0, 0x5b4a3a), ng]);
-}
-function planeTreeGeo() {
-  const parts = [part(new THREE.CylinderGeometry(0.22, 0.32, 4.5, 8), 0, 2.25, 0, 1, 1, 1, 0, 0, 0xb5ad96)];
-  const r = rng(8);
-  for (let i = 0; i < 3; i++) parts.push(part(new THREE.CylinderGeometry(0.08, 0.15, 2.4, 6), Math.cos(i * 2.1) * 0.6, 5.2, Math.sin(i * 2.1) * 0.6, 1, 1, 1, Math.sin(i * 2.1) * 0.6, -Math.cos(i * 2.1) * 0.6, 0xa9a08a));
-  for (let i = 0; i < 10; i++) { const a = i / 10 * 6.28, d = 1 + r() * 1.4; parts.push(part(blob(1.4, 1, 0.3, i + 30), Math.cos(a) * d, 6.2 + r() * 1.5, Math.sin(a) * d, 1.1, 0.8, 1.1, 0, 0, [0x6f8a46, 0x7c9450, 0x66803f][i % 3])); }
-  parts.push(part(blob(1.8, 1, 0.25, 44), 0, 7.6, 0, 1.2, 0.7, 1.2, 0, 0, 0x789248));
-  return mergeGeometries(parts);
-}
-function fruitTreeGeo() {
-  const r = rng(12), parts = [part(new THREE.CylinderGeometry(0.09, 0.14, 1.2, 7), 0, 0.6, 0, 1, 1, 1, 0, 0, 0x6a5444)];
-  for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28; parts.push(part(blob(0.6, 1, 0.3, i + 60), Math.cos(a) * 0.5, 1.8 + r() * 0.5, Math.sin(a) * 0.5, 1, 0.85, 1, 0, 0, [0x5f7d38, 0x6b8a40, 0x577433][i % 3])); }
-  parts.push(part(blob(0.7, 1, 0.3, 70), 0, 2.4, 0, 1, 0.8, 1, 0, 0, 0x65853b));
-  for (let i = 0; i < 22; i++) { const a = r() * 6.28, h = 1.5 + r() * 1.2, d = 0.9 + r() * 0.3; parts.push(part(new THREE.IcosahedronGeometry(0.055, 0), Math.cos(a) * d, h, Math.sin(a) * d, 1, 1, 1, 0, 0, [0xe08a2a, 0xc8402a, 0xe8c040][i % 3])); }
-  return mergeGeometries(parts);
-}
-function shrubGeo(col, top, seed) {
-  const r = rng(seed), parts = [];
-  for (let i = 0; i < 4; i++) parts.push(part(blob(0.28, 1, 0.3, seed + i), (r() - 0.5) * 0.3, 0.2 + r() * 0.1, (r() - 0.5) * 0.3, 1, 0.8, 1, 0, 0, col));
-  if (top) for (let i = 0; i < 14; i++) { const a = r() * 6.28, d = r() * 0.32; parts.push(part(new THREE.ConeGeometry(0.025, 0.22, 4), Math.cos(a) * d, 0.48 + r() * 0.1, Math.sin(a) * d, 1, 1, 1, (r() - 0.5) * 0.4, (r() - 0.5) * 0.4, top)); }
-  return mergeGeometries(parts);
-}
-function scatter(parent, geo, list, mat = VC, cast = true) {
-  if (!list.length) return null;
-  const im = instanced(geo, mat, list.map(([x, y, s = 1, a = Math.random() * 6.28]) => mtx(x, y, 0, a, s)), cast);
-  parent.add(im); return im;
-}
 
 // olivier à deux niveaux de détail (détaillé de près, allégé au-delà de 22 m)
 // (copies instanciées : un appel de dessin par maillage et par niveau pour tous les oliviers d'une variété)
@@ -159,13 +76,13 @@ function landscape(G) {
     if (x > PROP[0] - 5 && x < PROP[2] + 5 && y > PROP[1] - 5 && y < PROP[3] + 5) continue;
     (r() < 0.45 ? far : farOl).push([x, y, 0.8 + r() * 0.6]);
   }
-  const cyFar = cypressFarGeo();
-  scatter(G.ext, cyFar, far, VC, false);
-  scatter(G.ext, oliveGeo(), farOl, VC, false);
+  const cyFar = cypress(21, 26);
+  spread(G.ext, cyFar, far, false);
+  spread(G.ext, farOlive(), farOl, false);
   // rangée de cyprès brise-vent
   const wind = []; for (let i = 0; i < 30; i++) wind.push([-60 + i * 3.4, 70, 1.1]);
   for (let i = 0; i < 24; i++) wind.push([70, -10 - i * 3.4, 1.0]);
-  scatter(G.ext, cyFar, wind, VC, false);
+  spread(G.ext, cyFar, wind, false);
 }
 
 // ---------- propriété ----------
@@ -183,11 +100,12 @@ export function buildSite(G) {
   dal(13, -18, 27, -8, [[14, -16, 26, -10]]);
   dal(24.4, -1.8, 31.4, -0.4);
   const grav = (pts) => flat(G.ext, new THREE.Shape(pts.map(p => vec(...p))), MAT.gravel, -0.005);
-  grav([[-8, 12.4], [-2, 12.4], [-2, 42], [-8, 42]]);
+  const lavDrive = buildDrive(G);
   grav([[-10.8, 12.4], [12, 12.4], [12, 18], [-10.8, 18]]);
   grav([[16, -6], [18, -6], [18, -8], [16, -8]]);
   grav([[-11.5, -1.6], [0.6, -1.6], [0.6, -3], [-11.5, -3]]);
   grav([[-14, -3], [-12.6, -3], [-12.6, -10], [-14, -10]]);
+  grav([[-10.7, -2.4], [-0.7, -2.4], [-0.7, -7.0], [-10.7, -7.0]]);
   grav([[24.4, 6.4], [27, 6.4], [27, 12.4], [24.4, 12.4]]);
   grav([[27, -1.8], [28.6, -1.8], [28.6, -11], [27, -11]]);
 
@@ -210,10 +128,9 @@ export function buildSite(G) {
   const hedge = [];
   for (let x = PROP[0] + 1.5; x < PROP[2] - 1; x += 2.3) { hedge.push([x, PROP[1] + 1.2, 0.75 + Math.random() * 0.2]); if (x < -11 || x > 1) hedge.push([x, PROP[3] - 1.2, 0.75 + Math.random() * 0.2]); }
   for (let y = PROP[1] + 3.5; y < PROP[3] - 2; y += 2.3) { hedge.push([PROP[0] + 1.2, y, 0.75 + Math.random() * 0.2]); hedge.push([PROP[2] - 1.2, y, 0.75 + Math.random() * 0.2]); }
-  // haie : version détaillée près de la maison, très légère au-delà de 38 m
-  const near = hedge.filter(([x, y]) => Math.hypot(x - 10, y - 4) < 38), farH = hedge.filter(([x, y]) => Math.hypot(x - 10, y - 4) >= 38);
-  scatter(G.ext, cypressGeo(), near);
-  scatter(G.ext, cypressFarGeo(), farH);
+  // haie : deux silhouettes, cartes alpha
+  const hA = [], hB = []; hedge.forEach(([x, y, k], i) => (i % 2 ? hA : hB).push([x, y, k * (0.9 + (i * 7 % 5) * 0.06), i * 1.9]));
+  spread(G.ext, cypress(5), hA); spread(G.ext, cypress(17), hB);
 
   // platanes le long de l'allée
   // allée bordée d'oliviers (modèle 3D)
@@ -222,62 +139,38 @@ export function buildSite(G) {
   const ol = [[12, -21, 1.1], [28, -20, 1.0], [10, -12, 0.9], [-4, -14, 1.2], [22, -24, 1.1], [3, -26, 1.0], [35, -6, 1.0], [-18, 4, 1.1], [33, 18, 1.1], [16, 20, 1.0], [21.2, -2.6, 0.75], [-14, 22, 1.0], [38, -24, 1.0]];
   // oliviers photoréalistes (modèle 3D), répartis en deux variétés
   ol.forEach(([x, y, s], i) => olive(G.ext, x, y, s * (i % 3 === 1 ? 1.05 : 0.95), i % 3 === 1 ? 'island_tree_02' : 'island_tree_01', i * 47 % 360));
-  // cyprès isolés : feuillage en cartes alpha de près, version légère au loin (les haies restent légères)
-  const cyLo = cypressGeo(), cyHi = cypressCards();
-  [[33.6, -10, 1.1], [33.6, -16.5, 1.0], [12.3, 13.6, 0.9], [26.2, 13.4, 0.95], [-12.4, 13.2, 0.9], [36, 4, 1.05]].forEach(([x, y, s], i) => {
-    const lod = new THREE.LOD(); put(lod, x, y, 0, i * 67); lod.scale.setScalar(s); G.ext.add(lod);
-    const m = cyHi.mat.clone(); m.color.setHSL(0.28 + (i % 3) * 0.012, 0.25 + (i % 2) * 0.08, 0.85 + (i % 4) * 0.04);
-    const hi = new THREE.Mesh(cyHi.geo, m); hi.castShadow = true; hi.receiveShadow = true;
-    const lo = new THREE.Mesh(cyLo, VC); lo.castShadow = true;
-    lod.addLevel(hi, 0); lod.addLevel(lo, 45);
-  });
+  // cyprès isolés
+  spread(G.ext, cypress(8, 90), [[33.6, -10, 1.1], [33.6, -16.5, 1.0], [12.3, 13.9, 0.9], [26.2, 13.9, 0.95], [-12.4, 13.2, 0.9], [36, 4, 1.05]].map(([x, y, k], i) => [x, y, k, i * 1.3]));
   // verger (3 x 3)
-  const fr = []; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) fr.push([-20 + i * 5.5, -12.5 - j * 4.6, 0.95 + Math.random() * 0.15]);
-  scatter(G.ext, fruitTreeGeo(), fr);
+  const fr = [[], [], []]; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) fr[(i + j) % 3].push([-20 + i * 5.5, -12.5 - j * 4.6, 0.95 + ((i * 5 + j * 3) % 4) * 0.06, i * 2 + j]);
+  fr.forEach((l, i) => spread(G.ext, fruitTree(12 + i * 7, [0xd9822b, 0xb8402c, 0xe0b83c][i]), l));
   // massifs : lavande, romarin, buis
-  const lav = [], ros = [], bx = [];
-  for (let x = 6.4; x < 17; x += 0.7) lav.push([x, -6.9, 0.9]);
-  for (let x = 13.4; x < 27; x += 0.75) { lav.push([x, -18.6, 0.9]); lav.push([x, -7.4, 0.85]); }
-  for (let x = -0.2; x < 5.6; x += 0.7) if (!(x > 2.6 && x < 5.4)) lav.push([x, -2.0, 0.8]);
-  for (let x = 17.3; x < 24; x += 0.7) lav.push([x, -4.4, 0.85]);
-  for (let x = 24.6; x < 31.2; x += 0.7) lav.push([x, -2.2, 0.8]);
-  for (let y = 13; y < 41; y += 0.8) { lav.push([-8.5, y, 0.8]); lav.push([-1.5, y, 0.8]); }
-  for (let x = 12.6; x < 23.5; x += 0.8) ros.push([x, 13.1, 0.9]);
-  for (let x = -10; x < -2; x += 1.1) bx.push([x, -8.0, 0.8]);
-  for (const [x, y] of [[-0.9, 12.8], [12.6, 12.9], [6.4, 12.9], [17.4, 12.9]]) bx.push([x, y, 1.1]);
-  for (let y = -4.8; y > -7.6; y -= 0.9) ros.push([17.4, y, 0.85]);
-  scatter(G.ext, lavenderClump(3), lav, VC, false);   // touffes de tiges fines et d'épis violets
-  scatter(G.ext, shrubGeo(0x55633f, 0, 9), ros);
-  scatter(G.ext, shrubGeo(0x40552b, 0, 15), bx);
-  // plantes grimpantes sur la façade sud
-  const climb = []; for (const x of [7.0, 11.15, 13.85, 16.6, 22.4]) for (let k = 0; k < 10; k++) climb.push(mtx(x + (Math.random() - 0.5) * 0.6, -0.5, 0.3 + k * 0.32, 0, 0.6 + Math.random() * 0.4));
-  G.ext.add(instanced(blob(0.35, 1, 0.35, 99), MAT.leaf, climb));
+  const lav = [...lavDrive], ros = [], bx = [], rose = [], laur = [];
+  const row = (x0, x1, y, k, skip) => { let i = 0; for (let x = x0; x < x1; x += 0.46, i++) if (!skip || !skip(x)) lav.push([x + Math.sin(i * 5.1) * 0.07, y + Math.sin(i * 3.7) * 0.1, k * (0.84 + (i * 7 % 5) * 0.08), i * 2.3]); };
+  row(6.4, 17, -6.9, 0.95); row(13.4, 27, -18.75, 0.95); row(13.4, 27, -7.4, 0.9); row(-0.2, 5.6, -2.0, 0.85, x => x > 2.6 && x < 5.4); row(17.3, 24, -4.45, 0.9); row(24.6, 31.2, -2.25, 0.85, x => x > 26.8 && x < 30.6);
+  for (let x = 12.6; x < 23.5; x += 1.9) ros.push([x, 14.0, 0.8, x]);
+  for (let x = -10; x < -1; x += 1.0) bx.push([x, -7.6, 0.8, x]);
+  for (const [x, y] of [[12.6, 14.6], [-10.4, 13.0]]) bx.push([x, y, 1.1, x]);
+  for (let y = -4.8; y > -7.6; y -= 0.9) ros.push([18.4, y, 0.85, y]);
+  northBeds(G, { 0: bx, 1: ros, 2: rose, 3: laur, lav });
+  const lavA = lav.filter((_, i) => i % 2), lavB = lav.filter((_, i) => !(i % 2));
+  spread(G.ext, lavender(3), lavA, false); spread(G.ext, lavender(8), lavB, false);     // touffes denses, deux formes
+  spread(G.ext, shrub(0, 15), bx); spread(G.ext, shrub(1, 9), ros); spread(G.ext, shrub(2, 4), rose); spread(G.ext, shrub(3, 6), laur);
+  // rosiers et vigne sur la façade sud
+  [7.0, 11.15, 13.85, 16.6, 22.4].forEach((x, i) => climber(G.ext, [[x, -0.45, 0], [x + 0.08, -0.45, 1.1], [x - 0.06, -0.45, 2.2], [x + 0.1, -0.45, 3.2]], { cell: i % 2 ? 4 : 0, flower: i % 2 ? null : 5, n: 34, seed: 40 + i, w: 0.42, out: [0, -1] }));
 
   buildTerrace(G);
   // petit salon de jardin près du pool house, arrosoir au potager, caméras de surveillance
   { const g = new THREE.Group(); put(g, 25.2, -8.9, 0, 200); G.ext.add(g); model(g, 'outdoor_table_chair_set_01'); }
-  { const g = new THREE.Group(); put(g, -5.8, -7.5, 0, 30); G.ext.add(g); model(g, 'watering_can_metal_01'); }
+  { const g = new THREE.Group(); put(g, -5.5, -6.5, 0, 30); G.ext.add(g); model(g, 'watering_can_metal_01'); }
   for (const [x, y, z, r] of [[-1.7, 41.6, 2.35, 180], [-10.55, 12.55, 2.7, 225], [31.6, -0.6, 2.6, 135]]) { const g = new THREE.Group(); put(g, x, y, z, r); G.ext.add(g); model(g, 'security_camera_01', { noShadow: true }); }
   buildPool(G);
   buildPoolHouse(G);
   buildKitchenExt(G);
-  buildPotager(G);
+  const pots = buildPotager(G); spread(G.ext, shrub(1, 33), pots.map(([x, y], i) => [x, y, 0.62, i]));
 }
 
 // ---------- terrasse couverte ----------
-// grappe de glycine : petites fleurs (icosaèdres) le long d'un axe qui pend, de plus en plus fines vers le bas (≈ 0,4 m)
-function wisteriaCluster() {
-  const parts = [], r = rng(11);
-  for (let k = 0; k < 9; k++) {
-    const t = k / 8, y = -0.03 - t * 0.4, rad = 0.055 * (1 - t * 0.8), n = t < 0.35 ? 3 : t < 0.7 ? 2 : 1;
-    for (let j = 0; j < n; j++) {
-      const a = j * 2.1 + k * 1.3 + r() * 0.5;
-      const g = new THREE.IcosahedronGeometry(0.026 * (1 - t * 0.45), 0);
-      g.translate(Math.cos(a) * rad, y, Math.sin(a) * rad); parts.push(g);
-    }
-  }
-  return mergeGeometries(parts, false);
-}
 function buildTerrace(G) {
   const T0 = new THREE.Group(); G.ext.add(T0);
   const P = new THREE.Group(); T0.add(P);
@@ -287,13 +180,7 @@ function buildTerrace(G) {
   for (let x = 6.2; x < 17; x += 0.9) B(P, 0.12, 0.18, 5.8, MAT.beam, x, 3.15, 3.3);
   for (let z = 1.0; z < 6; z += 1.25) B(P, 11.0, 0.06, 0.06, MAT.beam, 11.5, 3.27, z);
   compact(P);
-  // glycine : feuillage + grappes
-  const lf = [], cl = [];
-  const r = rng(5);
-  for (let i = 0; i < 1300; i++) lf.push(mtx(6.3 + r() * 10.6, -(1.0 + r() * 5.0), 3.22 + r() * 0.26, r() * 6, 0.08 + r() * 0.09, 0.07, 0.08 + r() * 0.09));   // petites touffes nombreuses (moins « en blocs »)
-  for (let i = 0; i < 340; i++) cl.push(mtx(6.3 + r() * 10.6, -(0.9 + r() * 5.0), 3.2 + r() * 0.12, r() * 6, 1, 0.8 + r() * 0.6, 1));
-  T0.add(instanced(blob(0.6, 1, 0.45, 7), MAT.vine || (MAT.vine = new THREE.MeshStandardMaterial({ color: 0x4f6a2e, roughness: 0.85, envMapIntensity: 0.4 })), lf));
-  T0.add(instanced(wisteriaCluster(), MAT.wisteria, cl, false));   // sans ombre portée (petits éléments)
+  pergolaVine(T0);   // glycine : feuillage et grappes
   // guirlandes lumineuses
   const bulbs = [];
   for (let k = 0; k < 4; k++) {
@@ -382,35 +269,34 @@ function buildPool(G) {
   const w = mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0), MAT.water, false); w.rotation.x = -Math.PI / 2; w.position.set((x0 + x1) / 2, -0.12, -(y0 + y1) / 2);
   const uv = w.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 4, uv.getY(i) * 2);
   w.renderOrder = 3; G.ext.add(w); SITE.water = w;
+  const ca = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0), new THREE.MeshBasicMaterial({ map: causticTex(), color: 0x9fd8d2, transparent: true, opacity: 0.09, blending: THREE.AdditiveBlending, depthWrite: false }));
+  ca.material.map.repeat.set(6, 3); ca.rotation.x = -Math.PI / 2; ca.position.set((x0 + x1) / 2, -d + 0.02, -(y0 + y1) / 2); ca.renderOrder = 2; G.ext.add(ca); SITE.caustic = ca;
   // spots immergés
   const sp = []; for (const x of [17, 20, 23]) sp.push(mtx(x, y0 + 0.06, -0.6, 0, 1));
   G.ext.add(instanced(new THREE.BoxGeometry(0.16, 0.16, 0.03), MAT.bulb, sp, false));
   SITE.lights.pool = [20, -13, -0.4];
-  // transats
-  for (let i = 0; i < 4; i++) {
-    const g = new THREE.Group(); put(g, 16 + i * 2.6, -17.3, 0, 180); G.ext.add(g);
-    Bf(g, 0.7, 0.28, 1.95, MAT.oakFurn, 0, 0.0, 0);
-    const back = R(g, 0.66, 0.08, 0.75, 0.03, MAT.linenW, 0, 0.6, -0.62); back.rotation.x = 0.85;
-    R(g, 0.66, 0.08, 1.2, 0.03, MAT.linenW, 0, 0.32, 0.35);
-    compact(g);
-  }
-  // parasol
-  const pa = new THREE.Group(); put(pa, 26.6, -17.6); G.ext.add(pa);
-  C(pa, 0.025, 0.025, 2.5, MAT.oakFurn, 0, 1.25, 0, 8);
-  const cone = mesh(new THREE.ConeGeometry(1.4, 0.45, 8, 1, true), MAT.linenW); cone.position.y = 2.4; cone.material = MAT.linenW.clone(); cone.material.side = THREE.DoubleSide; pa.add(cone);
-  Bf(pa, 0.5, 0.1, 0.5, MAT.calcaire, 0, 0, 0);
+  // transats, petites tables, deux parasols en toile
+  const towels = [0xc58f6f, 0xa9b39c, 0xe9dcc4, 0x8fa3ab].map(c => new THREE.MeshStandardMaterial({ map: T.fabric, color: c, roughness: 1 }));
+  for (let i = 0; i < 4; i++) { const g = new THREE.Group(); put(g, 15.6 + i * 2.35 + (i > 1 ? 1.1 : 0), -17.35, 0, 180 + (i % 2 ? 4 : -4)); G.ext.add(g); lounger(g, towels[i]); compact(g); }
+  const cv = MAT.linenW.clone(); cv.side = THREE.DoubleSide; cv.color.set(0xefe4cf);
+  for (const x of [16.78, 22.6]) { const p = new THREE.Group(); put(p, x, -17.75, 0, x * 9); G.ext.add(p); parasol(p, cv, 1.55); compact(p); const t = new THREE.Group(); put(t, x, -16.95, 0, 30); G.ext.add(t); sideTable(t); compact(t); }
+  // lanternes et bornes le long du bassin, grands pots
+  const bo = new THREE.Group(); G.ext.add(bo); for (const [x, y] of [[13.3, -8.4], [20, -7.95], [26.7, -8.4], [13.3, -17.7]]) bollard(bo, x, y); compact(bo);
+  for (const [x, y] of [[26.35, -16.7], [13.4, -12.9]]) { const g = new THREE.Group(); put(g, x, y); G.ext.add(g); model(g, 'wooden_lantern_01'); }
+  for (const [x, y] of [[26.5, -17.6], [13.5, -9.2], [26.6, -9.2]]) { const g = new THREE.Group(); put(g, x, y, 0, x * 31); G.ext.add(g); model(g, 'planter_pot_clay', { s: 2.8 }); model(g, 'island_tree_02_lo', { s: 0.34, y: 0.49 }); }
 }
 function buildPoolHouse(G) {
   const P = new THREE.Group(); G.ext.add(P);
   const [x0, y0, x1, y1] = [28, -15, 32, -11], h = 2.6;
-  const wallP = (ax, c, a0, a1, hole) => {
+  const wallP = (ax, c, a0, a1, hole, win) => {
     const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(a1 - a0, 0); sh.lineTo(a1 - a0, h); sh.lineTo(0, h); sh.lineTo(0, 0);
     if (hole) sh.holes.push(archPath(new THREE.Path(), hole[0] - a0, hole[1] - a0, 0, hole[2], (hole[1] - hole[0]) / 2));
+    if (win) sh.holes.push(rectPath(new THREE.Path(), win[0] - a0, win[2], win[1] - a0, win[3]));
     const m = mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.3, bevelEnabled: false, curveSegments: 12 }), [MAT.stone, MAT.stone]);
     if (ax === 'x') m.position.set(a0, 0, -c - 0.15); else { m.rotation.y = Math.PI / 2; m.position.set(c - 0.15, 0, -a0); }
     P.add(m);
   };
-  wallP('x', y0, x0, x1); wallP('x', y1, x0, x1); wallP('y', x1, y0, y1);
+  wallP('x', y0, x0, x1); wallP('x', y1, x0, x1, null, [29.4, 30.6, 0.95, 1.95]); wallP('y', x1, y0, y1);
   wallP('y', x0, y0, y1, [-14.0, -12.0, 2.3]);
   Bf(P, 4.3, 0.05, 4.3, MAT.dalleExt, 30, 0, 13);
   // toit 2 pans
@@ -424,11 +310,17 @@ function buildPoolHouse(G) {
   for (const x of [x0 - 0.15, x1 - 0.15]) { const m = mesh(new THREE.ExtrudeGeometry(ga, { depth: 0.3, bevelEnabled: false }), MAT.stone); m.rotation.y = -Math.PI / 2; m.position.set(x + 0.15, h, 13); P.add(m); }
   // douche extérieure
   C(P, 0.025, 0.025, 2.2, MAT.brass, 32.25, 1.1, 12.0, 8);
-  C(P, 0.12, 0.12, 0.02, MAT.brass, 32.25, 2.2, 11.85, 16);
+  C(P, 0.12, 0.12, 0.02, MAT.brass, 32.25, 2.19, 11.85, 24);
   Bf(P, 0.8, 0.04, 0.8, MAT.oakFurn, 32.55, 0, 12.0);
-  // étagères / serviettes
-  Bf(P, 0.4, 1.8, 2.6, MAT.oakFurn, 31.5, 0, 13);
-  for (let i = 0; i < 6; i++) R(P, 0.3, 0.12, 0.35, 0.04, MAT.cloth[i % 8], 31.5, 0.5 + (i % 3) * 0.5, 12.2 + (i > 2 ? 1.4 : 0));
+  // fenêtre : cadre en fer, croisillon, vitre et appui en pierre ; porte : deux vantaux persiennés ouverts contre le mur
+  for (const s of [-1, 1]) { B(P, 0.05, 1.0, 0.05, MAT.iron, 30 + s * 0.575, 1.45, 11); B(P, 1.2, 0.05, 0.05, MAT.iron, 30, 1.45 + s * 0.475, 11); } B(P, 0.03, 0.95, 0.03, MAT.iron, 30, 1.45, 11); B(P, 1.12, 0.03, 0.03, MAT.iron, 30, 1.5, 11);
+  { const v = mesh(new THREE.PlaneGeometry(1.12, 0.92), MAT.glass, false); v.position.set(30, 1.45, 11); P.add(v); } B(P, 1.36, 0.06, 0.42, MAT.calcaire, 30, 0.92, 10.97);
+  for (const s of [-1, 1]) { const zc = 13 + s * 1.5; for (const e of [-1, 1]) B(P, 0.04, 2.05, 0.08, MAT.oakDoor, 27.81, 1.07, zc + e * 0.43); for (const y of [0.09, 1.05, 2.05]) B(P, 0.04, 0.1, 0.8, MAT.oakDoor, 27.81, y, zc); for (let i = 0; i < 22; i++) { if (i === 10 || i === 11) continue; const l = B(P, 0.012, 0.075, 0.79, MAT.oakDoor, 27.81, 0.19 + i * 0.0845, zc); l.rotation.z = 0.5; } for (const y of [0.4, 1.75]) B(P, 0.05, 0.03, 0.1, MAT.iron, 27.835, y, 13 + s * 1.05); }
+  // étagères ouvertes : serviettes pliées et roulées, panier
+  for (const z of [11.75, 13, 14.25]) Bf(P, 0.38, 1.9, 0.035, MAT.oakFurn, 31.62, 0.025, z); for (const y of [0.1, 0.6, 1.1, 1.6, 1.9]) Bf(P, 0.38, 0.03, 2.53, MAT.oakFurn, 31.62, y, 13);
+  for (let k = 0; k < 9; k++) { const z = 11.98 + (k % 3) * 0.29 + (k % 2) * 1.25, y = [0.63, 1.13, 1.63][(k / 3) | 0]; if (y > 1.6) R(P, 0.3, 0.08, 0.24, 0.03, MAT.cloth[k % 8], 31.62, y + 0.04, z); else for (let i = 0; i < 3; i++) R(P, 0.3, 0.09, 0.25, 0.035, [MAT.linenW, MAT.linenB, MAT.olive][(i + k) % 3], 31.62, y + 0.045 + i * 0.09, z); }
+  // mitigeur et porte-savon de la douche extérieure
+  B(P, 0.05, 0.05, 0.16, MAT.brass, 32.24, 1.1, 12.0); C(P, 0.012, 0.012, 0.14, MAT.brass, 32.25, 2.2, 11.93, 8).rotation.x = Math.PI / 2;
   compact(P);
 }
 function buildKitchenExt(G) {
@@ -450,20 +342,4 @@ function buildKitchenExt(G) {
   pot(K, 0.9, -6.1, 1.0, true);
   lathe(K, [[0, 0], [0.18, 0], [0.26, 0.25], [0.2, 0.5], [0.1, 0.56], [0.12, 0.6], [0, 0.6]], MAT.terracotta, 18, 5.7, 0, 2.6);
   compact(K);
-}
-function buildPotager(G) {
-  const P = new THREE.Group(); G.ext.add(P);
-  const r = rng(2);
-  for (let i = 0; i < 4; i++) {
-    const x = -9.2 + i * 2.0;
-    Bf(P, 1.4, 0.4, 3.6, MAT.oakDark, x + 0.7, 0, 4.5);
-    Bf(P, 1.28, 0.02, 3.48, MAT.soil, x + 0.7, 0.38, 4.5);
-    for (let k = 0; k < 7; k++) {
-      const pz = 3.0 + k * 0.5;
-      S(P, 0.16 + r() * 0.08, MAT.leaf, x + 0.4, 0.5, pz, 1, 0.8, 1, 7);
-      S(P, 0.16 + r() * 0.08, MAT.leaf, x + 1.0, 0.5, pz + 0.2, 1, 0.8, 1, 7);
-      if (i === 1 || i === 3) { C(P, 0.01, 0.01, 1.1, MAT.oakFurn, x + 0.7, 0.9, pz, 4); S(P, 0.05, MAT.tomato, x + 0.75, 0.9, pz + 0.05, 1, 1, 1, 6); S(P, 0.045, MAT.tomato, x + 0.65, 0.75, pz - 0.04, 1, 1, 1, 6); }
-    }
-  }
-  compact(P);
 }

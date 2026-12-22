@@ -59,7 +59,7 @@ svg.i.sm { width: 18px; height: 18px }
 #view canvas { display: block; width: 100%; height: 100%; touch-action: none }
 
 /* grain et vignettage « photo » (CSS : gratuit pour le GPU) */
-#film { position: fixed; inset: 0; pointer-events: none; z-index: 1; background: radial-gradient(ellipse 75% 70% at 50% 48%, rgba(0, 0, 0, 0) 58%, rgba(24, 18, 12, .26) 100%) }
+#film { position: fixed; inset: 0; pointer-events: none; z-index: 1; background: radial-gradient(ellipse 75% 70% at 50% 48%, rgba(0, 0, 0, 0) 58%, rgba(24, 18, 12,.16) 100%) }
 #film::after { content: ''; position: absolute; inset: -60px; background-image: var(--grain); opacity: .05; mix-blend-mode: overlay; animation: grain .6s steps(4) infinite }
 @keyframes grain { 0% { transform: translate(0, 0) } 25% { transform: translate(-23px, 17px) } 50% { transform: translate(19px, -29px) } 75% { transform: translate(-11px, -7px) } }
 body.vit #film { opacity: .6 }

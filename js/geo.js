@@ -205,6 +205,7 @@ const _vt = new THREE.Vector3();
 // version allégée (~40 % des sommets) des petites plantes, calculée à la première utilisation
 const LO = new Map(); let simp = null;
 function loGeo(geo) {
+  if (geo.userData.cards) return null;             // cartes alpha : déjà légères
   if (LO.has(geo)) return LO.get(geo);
   let lo = null;
   const n = (geo.index ? geo.index.count : geo.attributes.position.count) / 3;

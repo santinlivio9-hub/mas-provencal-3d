@@ -41,9 +41,9 @@ if (URLP.get('cinema') === '1') document.body.classList.add('cinema');
 // tone mapping : AgX par défaut (passe 3 : rendu « photo », hautes lumières qui blanchissent sans virer au jaune),
 // étalonné (saturation, contraste en puissance, exposition) ; ?tm=aces pour l'ancien rendu
 const TM = URLP.get('tm') === 'aces' ? 'aces' : 'agx';
-const [AGX_SAT, AGX_POW, AGX_EXPO] = (URLP.get('agx') || '1.32,1.68,1.36').split(',').map(Number);
+const [AGX_SAT, AGX_POW, AGX_EXPO, AGX_S = 0] = (URLP.get('agx') || '1.35,1.45,1.35,0.8').split(',').map(Number);
 THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('// v = agxLook(v, look);',
-  `float agxL = dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ); color = agxL + ${AGX_SAT.toFixed(3)} * ( color - agxL ); color = pow( max( color, 0.0 ), vec3( ${AGX_POW.toFixed(3)} ) );`);
+  `float agxL = dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ); color = agxL + ${AGX_SAT.toFixed(3)} * ( color - agxL ); color = pow( max( color, 0.0 ), vec3( ${AGX_POW.toFixed(3)} ) ); { vec3 agxC = clamp( color, 0.0, 1.0 ); color = mix( agxC, agxC * agxC * ( 3.0 - 2.0 * agxC ), ${AGX_S.toFixed(3)} ); }`);
 // exposition AgX : x1,4 le jour, x1,05 la nuit (sinon la nuit paraît plate et trop claire)
 const tmExpo = night => TM === 'agx' ? AGX_EXPO + (1.05 - AGX_EXPO) * night : 1;
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -205,8 +205,8 @@ function setHour(h, regenEnv = true) {
   const warm = 1 - THREE.MathUtils.smoothstep(el / D2R, 2, 35);
   sun.color.setRGB(1, 1 - warm * 0.28, 1 - warm * 0.55);
   sun.color.multiply(tmpWarm);
-  sunI = 4.6 * day; sun.intensity = sunNow();   // pas de soleil sous terre
-  hemiBase = 0.1 + 0.72 * day; hemi.intensity = hemiBase * (1 - 0.85 * probeW);
+  sunI = 5.6 * day; sun.intensity = sunNow();   // pas de soleil sous terre
+  hemiBase = 0.1 + 0.42 * day; hemi.intensity = hemiBase * (1 - 0.85 * probeW);
   hemi.color.setRGB(0.5 + 0.47 * day, 0.58 + 0.36 * day, 0.85 + 0.03 * day);
   const night = 1 - THREE.MathUtils.smoothstep(el / D2R, -6, 4);
   nightF = night;
@@ -385,7 +385,7 @@ async function init() {
   grass = createGrass(G.ext, {
     region: [-16, -24, 37, 18],
     exclude: [[-10.6, -0.6, 31.6, 12.6], [13, -18.2, 27, -7.8], [6, -6, 17, -0.4], [17, -4, 24, -0.4], [0.6, -6.4, 6, -2.2], [-0.4, -1.6, 31.4, -0.4], [24.4, -1.8, 31.4, -0.4],
-      [-8, 12.4, -2, 42], [-10.8, 12.4, 12, 18], [16, -8, 18, -6], [-11.5, -3, 0.6, -1.6], [-14, -10, -12.6, -3], [24.4, 6.4, 27, 12.4], [27, -11, 28.6, -1.8], [27.7, -15.3, 33, -10.7], [-9.4, -6.5, -0.6, -2.4]],
+      [-7.7, 12.4, -2.3, 42], [0.5, 12, 24, 13.4], [-10.8, 12.4, 12, 18], [16, -8, 18, -6], [-11.5, -3, 0.6, -1.6], [-14, -10, -12.6, -3], [24.4, 6.4, 27, 12.4], [27, -11, 28.6, -1.8], [27.7, -15.3, 33, -10.7], [-10.7, -7.0, -0.7, -2.4]],
   });
   // halos des spots de la piscine à la surface de l'eau
   {
@@ -1244,7 +1244,7 @@ function loop() {
   for (let i = 0; i < FX.flames.length; i++) { const f = FX.flames[i]; f.scale.y = 0.75 + Math.sin(t * 9 + i * 1.7) * 0.18 + Math.sin(t * 23 + i) * 0.1; f.scale.x = f.scale.z = 0.9 + Math.sin(t * 7 + i * 3) * 0.1; }
   // feu de cheminée : discret en plein jour (sinon il teinte en saumon les murs du salon et, à travers les cloisons, ceux des pièces voisines)
   if (fireLight) fireLight.intensity = (1.2 + 3.8 * (1 - sunI / 3.4)) * (1 + Math.sin(t * 13) * 0.16 + Math.sin(t * 7.3) * 0.12);
-  if (SITE.water) { MAT.water.normalMap.offset.set(t * 0.012, t * 0.008); }
+  if (SITE.water) { MAT.water.normalMap.offset.set(t * 0.012, t * 0.008); SITE.caustic.material.map.offset.set(Math.sin(t * 0.11) * 0.12, t * 0.009); }
   // étoiles et lune à l'infini (suivent la caméra)
   if (stars.visible) { stars.position.copy(camera.position); moon.position.copy(camera.position).addScaledVector(MOON_DIR, 1800); }
   // herbe en relief près du joueur (qualité haute, en visite)

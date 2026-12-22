@@ -22,11 +22,12 @@ function fail(name, e) { MODELS.errors.push({ name, msg: String(e?.message || e)
 // adresses particulières éventuelles (nom -> adresse) via window.MAS_MODELS ; sinon chemin standard
 const manifest = window.MAS_MODELS || {};
 function urlOf(name) { return manifest && manifest[name] ? manifest[name] : `assets/models/${name}.glb`; }
-function prepare(g) {
+function prepare(g, name) {
   g.scene.traverse(o => {
     if (!o.isMesh) return;
     o.castShadow = true; o.receiveShadow = true;
     const m = o.material;
+    if (/^island_tree/.test(name) && m && (m.alphaTest > 0 || m.transparent)) { m.color.setRGB(1.9, 1.95, 1.6); m.roughness = 0.8; }   // feuillage d'olivier argenté
     if (m) {
       m.envMapIntensity = /peinture|vitre|chrome|jante/.test(m.name) ? 1.5 : 0.8; if (m.transparent && m.opacity > 0.98) m.transparent = false;
       // la transmission (KHR_materials_transmission) oblige Three à redessiner toute la scène opaque une 2e fois :
@@ -46,7 +47,7 @@ function pump() {
     const first = useKtx ? loader.loadAsync(`assets/models/ktx2/${job.name}.glb`).then(g => { KTX.used++; return g; })
       .catch(e => { KTX.fallback++; console.info('KTX2 indisponible pour', job.name, '- repli WebP'); return loader.loadAsync(urlOf(job.name)); })
       : loader.loadAsync(urlOf(job.name)).catch(() => loader.loadAsync(`assets/models/ktx2/${job.name}.glb`));
-    first.then(g => job.res(prepare(g)))
+    first.then(g => job.res(prepare(g, job.name)))
       .catch(e => { console.warn('modèle', job.name, e); job.rej(e); })
       .finally(() => { active--; pump(); });
   }

@@ -517,7 +517,7 @@ function buildMaterials() {
   M.soil = std({ map: T.soil, roughness: 1 });
   M.books = std({ map: T.books, roughness: 0.9 });
   M.zelligeV = std({ map: T.zelligeVert, roughness: 0.25, envMapIntensity: 0.8 });
-  M.water = new THREE.MeshPhysicalMaterial({ color: 0x5fc6cf, roughness: 0.04, metalness: 0, transmission: 0, transparent: true, opacity: 0.72, normalMap: T.water, normalScale: new THREE.Vector2(0.35, 0.35), envMapIntensity: 1.4 });
+  M.water = new THREE.MeshPhysicalMaterial({ color: 0x4fb4c0, roughness: 0.04, metalness: 0, transmission: 0, transparent: true, opacity: 0.5, normalMap: T.water, normalScale: new THREE.Vector2(0.35, 0.35), envMapIntensity: 1.4 });
   M.poolTile = std({ map: T.poolTile, roughness: 0.3 });
   M.grass = std({ ...pbr('grass', { map: T.grass, roughness: 1 }), color: 0xb8d090, envMapIntensity: 0.6 });
   M.dry = std({ ...pbr('dry', { map: T.dry, roughness: 1 }), envMapIntensity: 0.5 });
