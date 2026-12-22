@@ -360,6 +360,21 @@ function setBob(on) {
 }
 function cancelGoal() { nav.goal = null; goalRing.visible = false; }
 
+// lampes supplémentaires du précalcul (soir) : abat-jour des pièces sans lampe déclarée, sinon plafonnier.
+// Elles n'existent que dans Blender : le nombre de lumières temps réel ne change pas.
+function bakeLamps() {
+  const out = [], b = new THREE.Box3(), c = new THREE.Vector3(), inR = (r, p) => p[0] > r.r[0] && p[0] < r.r[2] && p[1] > r.r[1] && p[1] < r.r[3] && p[2] > LVZ[r.lv] && p[2] < LVZ[r.lv] + 3;
+  for (const r of ROOMS) {
+    if (r.lv < 0 || [...FX.lamps, ...(FX.spots || [])].some(p => inR(r, p))) continue;
+    const L = [];
+    r.fg.updateMatrixWorld(true);
+    r.fg.traverse(o => { if (o.isMesh && !o.isInstancedMesh && o.material === MAT.shade) { b.setFromObject(o).getCenter(c); L.push([+c.x.toFixed(2), +(-c.z).toFixed(2), +c.y.toFixed(2)]); } });
+    const area = (r.r[2] - r.r[0]) * (r.r[3] - r.r[1]);
+    for (const p of L.slice(0, 3)) out.push({ p, c: 0xffb46a, i: 3 });
+    out.push({ p: [(r.r[0] + r.r[2]) / 2, (r.r[1] + r.r[3]) / 2, LVZ[r.lv] + 2.25], c: 0xffc88c, i: Math.min(12, 1.5 + area * 0.22) });
+  }
+  return out;
+}
 async function init() {
   loadCfg();
   const LD = createLoader();
@@ -457,7 +472,7 @@ async function init() {
       meta: {
         rooms: ROOMS.map(r => ({ id: r.id, lv: r.lv, r: r.r, size: lmSize(r), base: LVZ[r.lv] })),
         sun: { day: sunAt(15), eve: sunAt(21) },
-        lamps: FX.lamps.map(p => ({ p, c: 0xffb46a, i: 7 })), always: FX.always.map(a => ({ p: a.p, c: a.c, i: a.i })),
+        lamps: [...FX.lamps.map(p => ({ p, c: 0xffb46a, i: 7 })), ...bakeLamps()], always: FX.always.map(a => ({ p: a.p, c: a.c, i: a.i })),
         fire: { p: FX.firePos, c: 0xff9c55, day: 1.2, eve: 5 }, terrace: { p: SITE.lights.terrace, c: 0xffc070, i: 10 }, pool: { p: SITE.lights.pool, c: 0x6fe0ff, i: 22 },
         hemi: { day: 1.1, eve: 0.1 },
         spots: (FX.spots || []).map(p => ({ p, c: 0xffd2a0, i: p[2] > 4 ? 10 : 4 })),

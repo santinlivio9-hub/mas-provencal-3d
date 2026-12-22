@@ -18,6 +18,7 @@ TARGET = {'day': 0.95, 'eve': 0.5}   # éclairement Three.js visé pour un mur t
 ADAPT = 0.75         # part de l'écart entre pièces compensée (1 = toutes les pièces au même niveau, 0 = physique brut)
 WB = {'day': 1.0, 'eve': 0.45}      # part de la dominante moyenne neutralisée (1 = pièce neutre en moyenne)
 CHROMA = {'day': 0.45, 'eve': 0.7}  # saturation gardée texel par texel (la lumière garde une teinte, pas une couleur)
+WARM = {'day': (1.02, 1.0, 0.955), 'eve': (1.0, 1.0, 1.0)}      # légère chaleur ajoutée après la balance des blancs
 GMAX = 3.0           # une pièce très sombre n'est pas relevée plus de 3x au-dessus du gain de référence
 os.makedirs(DST, exist_ok=True)
 meta = json.load(open(os.path.join(HERE, 'out', 'meta.json')))
@@ -34,6 +35,10 @@ def write_pfm(p, a):
 
 # lissage des pièces éclairées par de rares rebonds (bruit clairsemé que le débruiteur transforme en taches)
 def labels(mask):
+    try:
+        from scipy.ndimage import label      # beaucoup plus rapide si scipy est installé
+        l = label(mask)[0]; return np.where(mask, l, mask.size)
+    except ImportError: pass
     # étiquetage des îles (4-connexité) par propagation du plus petit indice
     H, W = mask.shape; big = H * W
     lab = np.where(mask, np.arange(big).reshape(H, W), big)
@@ -106,7 +111,7 @@ for r in meta['rooms']:
             wb = ((float(mean @ LUM) / mean) ** WB[s]).astype(np.float32)
         def tone(x):            # balance des blancs puis désaturation partielle (texel par texel)
             x = x * wb; L = (x @ LUM)[..., None]
-            return np.maximum(L + (x - L) * CHROMA[s], 0)
+            return np.maximum(L + (x - L) * CHROMA[s], 0) * np.array(WARM[s], dtype=np.float32)
         a = tone(a)
         probes.setdefault(rid, {})[s] = {k: tone(np.array(v, dtype=np.float32)).tolist() for k, v in PROBE[s].get(rid, {}).items()}
         lum = (a @ LUM)[used]
