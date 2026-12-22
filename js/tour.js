@@ -188,7 +188,7 @@ export function createTour(ctx) {
   const sunsetSeg = segs.find(g => g.k?.sunset);
   const sunT0 = sunsetSeg ? sunsetSeg.t0 : total;
 
-  const st = { on: false, paused: false, t: 0, seg: -1, cap: '', fade: 0, hour0: 17.5, lastEnv: 0 };
+  const st = { on: false, paused: false, t: 0, seg: -1, cap: '', fade: 0, hour0: 17.5, lastEnv: 0, held: 0 };
   const q = new THREE.Quaternion(), m4 = new THREE.Matrix4(), up = new THREE.Vector3(0, 1, 0);
   const pos = new THREE.Vector3(), look = new THREE.Vector3();
 
@@ -263,7 +263,11 @@ export function createTour(ctx) {
   }
   function update(dt) {
     if (!st.on) return;
-    if (!st.paused) st.t += dt;
+    // les 3 prochains arrêts se chargent d'avance ; si les meubles du suivant manquent encore, la caméra l'attend (6 s au plus)
+    const next = segs.filter(g => g.t0 > st.t - 0.05 && g.k && (g.k.cap || g.k.cut)).slice(0, 4), ready = next.length ? ctx.ahead(next.map(g => g.k.p)) : true;
+    const wait = !ready && next[0].t0 - st.t < 0.25 && st.held < 6;
+    st.held = wait ? st.held + dt : ready ? 0 : st.held;
+    if (!st.paused && !wait) st.t += dt;
     const t = Math.min(st.t, total);
     const k = poseAt(t, pos, look);
     // actions et légendes au passage des points

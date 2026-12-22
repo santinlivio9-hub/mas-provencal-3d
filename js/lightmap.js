@@ -122,7 +122,14 @@ const CHUNK = THREE.ShaderChunk.lights_fragment_maps
   .replace(/vec4 lightMapTexel = texture2D\( lightMap, vLightMapUv \);[\s\S]*?irradiance \+= lightMapIrradiance;/,
     `if ( uLmOn > 0.5 ) {
 			vec3 lmD = texture2D( lightMap, vLightMapUv ).rgb, lmE = texture2D( uLmEve, vLightMapUv ).rgb;
-			irradiance = ( lmD * lmD * uLmW.x + lmE * lmE * uLmW.y ) * lightMapIntensity;
+			lmD *= lmD * lightMapIntensity; lmE *= lmE * lightMapIntensity;
+			// jour : teinte presque neutre (même blanc dans toutes les pièces) ; taches très sombres (texels enfermés derrière
+			// un meuble ou une hotte) remontées en douceur vers un plancher proportionnel à la lumière typique de la pièce
+			lmD = mix( vec3( dot( lmD, vec3( 0.2126, 0.7152, 0.0722 ) ) ), lmD, 0.35 ) * vec3( 1.035, 1.0, 0.93 );
+			vec2 lmL = vec2( dot( lmD, vec3( 0.2126, 0.7152, 0.0722 ) ), dot( lmE, vec3( 0.2126, 0.7152, 0.0722 ) ) );
+			vec2 lmF = sqrt( lmL * lmL + uLmFloor * uLmFloor ) * uLmNorm;
+			lmD = ( lmD + 1e-3 ) * lmF.x / ( lmL.x + 1e-3 ); lmE = ( lmE + 1e-3 ) * lmF.y / ( lmL.y + 1e-3 );
+			irradiance = lmD * uLmW.x + lmE * uLmW.y;
 		}`)
   .replace(/iblIrradiance \+= getIBLIrradiance\( geometryNormal \);/, 'iblIrradiance += getIBLIrradiance( geometryNormal ) * ( 1.0 - uLmOn );');
 if (!CHUNK.includes('uLmOn > 0.5') || !CHUNK.includes('1.0 - uLmOn')) console.warn('lightmap : morceau de shader inattendu');
@@ -130,10 +137,10 @@ if (!CHUNK.includes('uLmOn > 0.5') || !CHUNK.includes('1.0 - uLmOn')) console.wa
 function patch(m) {
   m.lightMap = WHITE; m.lightMapIntensity = 1;
   m.aoMap = null;
-  m.userData.lmEve = { value: WHITE };
+  m.userData.lmEve = { value: WHITE }; m.userData.lmFloor = { value: new THREE.Vector2() }; m.userData.lmNorm = { value: 1 };
   m.onBeforeCompile = sh => {
-    sh.uniforms.uLmOn = LM.on; sh.uniforms.uLmW = LM.w; sh.uniforms.uLmEve = m.userData.lmEve;
-    sh.fragmentShader = 'uniform float uLmOn;\nuniform vec2 uLmW;\nuniform sampler2D uLmEve;\n' + sh.fragmentShader
+    sh.uniforms.uLmOn = LM.on; sh.uniforms.uLmW = LM.w; sh.uniforms.uLmEve = m.userData.lmEve; sh.uniforms.uLmFloor = m.userData.lmFloor; sh.uniforms.uLmNorm = m.userData.lmNorm;
+    sh.fragmentShader = 'uniform float uLmOn;\nuniform vec2 uLmW;\nuniform sampler2D uLmEve;\nuniform vec2 uLmFloor;\nuniform float uLmNorm;\n' + sh.fragmentShader
       .replace('#include <lights_fragment_maps>', CHUNK)
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n\treflectedLight.directDiffuse *= 1.0 - uLmOn;');
   };
@@ -165,8 +172,8 @@ export async function loadLightmaps(ROOMS, loader, base = 'assets/lightmaps/', o
     }));
     const K = man.range;                      // texel² · range = éclairement Three.js (gain de la pièce inclus)
     for (const r of list) {
-      const t = LM.rooms[r.id];
-      for (const m of r.lm.mats) { m.lightMap = t.day; m.userData.lmEve.value = t.eve; m.lightMapIntensity = K * (man.gain ?? 1); }
+      const t = LM.rooms[r.id], fl = r.lv === -1 ? 0.2 : 0.5;      // plancher (part de la lumière typique) ; sous-sol : contrastes gardés
+      for (const m of r.lm.mats) { m.lightMap = t.day; m.userData.lmEve.value = t.eve; m.userData.lmFloor.value.set(t.typ[0] * fl, t.typ[1] * fl); m.userData.lmNorm.value = 1 / Math.hypot(1, fl); m.lightMapIntensity = K * (man.gain ?? 1); }
       // leur lumière directe est remplacée par la carte : inutile d'y lire la carte d'ombres (gain par pixel, sans effet visible)
       for (const mesh of r.lm.meshes) mesh.receiveShadow = false;
     }

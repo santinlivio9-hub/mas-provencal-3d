@@ -684,7 +684,7 @@ function setMode(m) {
   closeSheets();
 }
 function teleport(r) {
-  const v = r.view; MODELS.prefer = r.id;
+  const v = r.view; preferFrom(r.id); waitRoom(r.id);
   P.x = v[0]; P.y = v[1]; P.feet = LVZ[r.lv]; P.yaw = v[2] * D2R; P.pitch = -0.08;
   resetNav();
   if (state.mode !== 'visit') setMode('visit');
@@ -775,7 +775,7 @@ function moveVisit(dt) {
   // pièce courante
   const r = roomAt(P.x, P.y, P.feet + 0.5);
   fill.intensity = r ? (r.lv === -1 ? 0.9 : 0.45) * (0.6 + 0.4 * (1 - sunI / 3.4)) : 0;
-  if (r !== lastRoom) { lastRoom = r; MODELS.prefer = r?.id || null; showToast(r ? `${r.n} · ${LVN[r.lv]}` : 'Jardin'); saveResume(); }
+  if (r !== lastRoom) { lastRoom = r; preferFrom(r?.id || 'ext'); showToast(r ? `${r.n} · ${LVN[r.lv]}` : 'Jardin'); saveResume(); }
   cullVisit();
   // ombres recalculées seulement après un déplacement de plus de 2 m (ou une porte animée, voir la boucle)
   if (Math.hypot(P.x - shadowBox.cx, -P.y - shadowBox.cy) > 2 || shadowBox.size !== VS) { shadowBox = { cx: P.x, cy: -P.y, size: VS }; placeShadow(); }
@@ -853,21 +853,42 @@ function setShells(vis) {
   for (const d of DOORS) { const v = !vis || vis.has(d.a) || vis.has(d.b); if (d.g.visible !== v) d.g.visible = v; }
   shellCut = !!vis;
 }
-// petits objets décoratifs (rayon < 0,35 m) : masqués au-delà de 6 m (niveau de détail simple, 2 niveaux)
-const DETAIL = [], DETAIL_D = 6;
+// ordre de chargement des modèles : la pièce, ses voisines, puis (visite guidée) les pièces des prochains arrêts
+function preferFrom(id, next = []) {
+  if (!LINKS) buildLinks();
+  MODELS.prefer = [...new Set([id, ...next, ...(LINKS.get(id) || []), ...next.flatMap(n => [...(LINKS.get(n) || [])])])];
+}
+// arrivée directe dans une pièce dont les meubles ne sont pas encore là : l'image reste noire jusqu'à ce qu'ils soient tous
+// en place (8 s au plus), pour qu'aucun meuble n'apparaisse sous les yeux
+let waitN = 0;
+function waitRoom(id) {
+  if (state.tour || !MODELS.pending(id)) return;
+  const n = ++waitN, el = $('fade'), t0 = performance.now(); let ok = 0;
+  el.style.transition = 'none'; el.style.opacity = 1;
+  const tick = () => {
+    if (n !== waitN) return;
+    if (!MODELS.pending(id)) ok++;
+    if (state.tour || state.mode !== 'visit' || ok > 3 || performance.now() - t0 > 8000) { el.style.transition = state.tour ? 'none' : 'opacity .5s'; if (!state.tour) el.style.opacity = 0; setTimeout(() => { if (n === waitN) el.style.transition = ''; }, 600); return; }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+// petits objets décoratifs (rayon < 0,35 m) : toujours affichés dans la pièce où l'on est ; dans les pièces voisines,
+// masqués au-delà de 10 m
+const DETAIL = [], DETAIL_D = 10;
 let detailN = -1;
 function collectDetails() {
   DETAIL.length = 0; const bb = new THREE.Box3(), sp = new THREE.Sphere();
   for (const r of ROOMS) r.fg.traverse(o => {
     if (!o.userData.glb || o.parent?.userData.glb) return;
     bb.setFromObject(o); if (bb.isEmpty()) return; bb.getBoundingSphere(sp);
-    if (sp.radius < 0.35) DETAIL.push({ o, p: sp.center.clone(), r: sp.radius });
+    if (sp.radius < 0.35) DETAIL.push({ o, p: sp.center.clone(), r: sp.radius, room: r.id });
   });
   detailN = MODELS.done;
 }
-function cullDetails(c) {
+function cullDetails(c, here) {
   if (detailN !== MODELS.done) collectDetails();
-  for (const d of DETAIL) { const v = d.p.distanceTo(c) - d.r < DETAIL_D; if (d.o.visible !== v) d.o.visible = v; }
+  for (const d of DETAIL) { const v = d.room === here || d.p.distanceTo(c) - d.r < DETAIL_D; if (d.o.visible !== v) d.o.visible = v; }
 }
 // de loin (plus de 7 m de la maison), l'intérieur n'est qu'une masse sombre derrière les vitres : un seul objet
 // remplace les cloisons, plafonds et portes intérieures (environ 250 appels de dessin)
@@ -921,7 +942,7 @@ function cullFurniture() {
     const v = extra.has(r.id) || (!strict && !away && lvs.has(r.lv) && d < 12 && !(outside && r.lv !== 0) && c.y < 9);
     if (r.fg.visible !== v) r.fg.visible = v;
   }
-  if (PERF4) cullDetails(c);
+  if (PERF4) cullDetails(c, here?.id);
   furnCulled = true;
 }
 function showAllFurniture() { for (const r of ROOMS) r.fg.visible = true; for (const d of DETAIL) d.o.visible = true; if (shellCut) setShells(null); if (farShell) farShell.visible = false; if (farDoors) farDoors.visible = false; furnCulled = false; }
@@ -1136,6 +1157,7 @@ function drawMini() {
 
 // ---------- visite guidée ----------
 let pendingTour = URLP.get('tour') === '1';
+let aheadKey = '';
 const tour = createTour({
   camera, INTER, ANIM,
   getHour: () => cfg.hour,
@@ -1151,6 +1173,12 @@ const tour = createTour({
   fade: a => { $('fade').style.opacity = a.toFixed(3); },
   progress: f => { $('tourProg').firstElementChild.style.width = (f * 100).toFixed(1) + '%'; },
   onShadow: () => requestShadow(),
+  // arrêts à venir (points de vue, repère plan) : leurs pièces se chargent en priorité ; vrai si la première est prête
+  ahead: L => {
+    const ids = [...new Set(L.map(p => roomAt(p[0], p[1], p[2])?.id || 'ext'))];
+    const k = ids.join(); if (k !== aheadKey) { aheadKey = k; preferFrom(ids[0], ids.slice(1)); }
+    return !MODELS.pending(ids[0]);
+  },
   onStart: () => {
     if (state.mode !== 'visit') setMode('visit'); else { resetNav(); closeSheets(); }
     state.tour = true; document.body.classList.add('tour');

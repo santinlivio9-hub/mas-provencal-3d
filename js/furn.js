@@ -692,7 +692,7 @@ export function buildFurniture(G) {
   item('invite', 'lit-160', 18.1, 3.2, 90, g => bed(g, 1.6, fab('invite'), MAT.linenB));
   for (const y of [2.0, 4.4]) item('invite', 'chevet', 17.38, y, 90, chevet);
   item('invite', 'commode', 23.55, 4.9, 270, g => { model(g, 'painted_wooden_cabinet'); model(g, 'ceramic_vase_02', { x: -0.35, y: 1.18 }); model(g, 'ornate_mirror_01', { y: 1.45, z: -0.27, s: 1.1 }); });
-  item('invite', 'fauteuil', 22.9, 1.0, 315, g => model(g, 'GreenChair_01'));
+  item('invite', 'fauteuil', 22.9, 1.0, 225, g => model(g, 'GreenChair_01'));
   item('invite', 'banc', 19.55, 3.2, 90, g => { R(g, 1.3, 0.1, 0.4, 0.04, MAT.linenB, 0, 0.42, 0); for (const s of [-1, 1]) Bf(g, 0.05, 0.38, 0.36, MAT.oakDark, s * 0.55, 0, 0); });
   item('invite', 'tapis', 19.0, 3.2, 90, g => rug(g, 2.6, 2.4));
   item('palier', 'plante', 20.1, 7.0, 0, g => modelInst(g, 'potted_plant_01', { s: 0.9 }));

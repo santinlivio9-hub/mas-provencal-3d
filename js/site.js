@@ -190,12 +190,13 @@ function buildTerrace(G) {
   T0.add(instanced(new THREE.SphereGeometry(0.035, 8, 6), MAT.bulb, bulbs, false));
   SITE.lights.terrace = [11.5, -3, 2.5];
   // table 10 couverts en chêne + chaises paillées
-  const tb = new THREE.Group(); T0.add(tb); put(tb, 10.4, -3.1);
+  const tb = new THREE.Group(); tb.userData.table = [3.0, 0.8, 1.05]; T0.add(tb);     // encombrement lu par tests/objets.mjs (le plateau est fusionné)
+  put(tb, 10.4, -3.1);
   Bf(tb, 3.0, 0.07, 1.05, MAT.oakFurn, 0, 0.72, 0);
   for (const s of [-1, 1]) Bf(tb, 0.12, 0.72, 0.8, MAT.oakFurn, s * 1.2, 0, 0);
   B(tb, 2.3, 0.1, 0.08, MAT.oakFurn, 0, 0.25, 0);
-  for (let i = 0; i < 4; i++) for (const s of [-1, 1]) chairRush(tb, -1.1 + i * 0.73, s * 0.75, s > 0 ? 0 : 180);
-  chairRush(tb, -1.85, 0, 270); chairRush(tb, 1.85, 0, 90);
+  for (let i = 0; i < 4; i++) for (const s of [-1, 1]) chairRush(tb, -1.1 + i * 0.73, s * 0.75, s > 0 ? 180 : 0);
+  chairRush(tb, -1.85, 0, 90); chairRush(tb, 1.85, 0, 270);
   for (const x of [-0.6, 0.6]) { lathe(tb, [[0, 0], [0.07, 0.02], [0.08, 0.12], [0.03, 0.22], [0.035, 0.26]], MAT.ceramic, 16, x, 0.79, 0); }
   S(tb, 0.1, MAT.leaf, 0, 0.98, 0, 1.4, 0.7, 1);
   compact(tb);
@@ -212,7 +213,7 @@ function buildTerrace(G) {
   for (const [x, y] of [[8.2, -6.6], [14.8, -6.6], [5.6, -0.9]]) { const g = new THREE.Group(); put(g, x, y); T0.add(g); modelInst(g, 'wooden_lantern_01'); }
 }
 export function chairRush(p, x, z, rot) {
-  const c = new THREE.Group(); c.position.set(x, 0, z); c.rotation.y = rot * D2R; p.add(c);
+  const c = new THREE.Group(); c.position.set(x, 0, z); c.rotation.y = rot * D2R; c.name = 'siege'; p.add(c);     // dossier du côté -z local
   for (const [a, b] of [[-0.2, -0.2], [0.2, -0.2], [-0.2, 0.2], [0.2, 0.2]]) Bf(c, 0.04, b > 0 ? 0.46 : 0.95, 0.04, MAT.oakDark, a, 0, b);
   Bf(c, 0.44, 0.04, 0.44, MAT.rush, 0, 0.44, 0);
   for (const h of [0.62, 0.76, 0.9]) B(c, 0.42, 0.05, 0.025, MAT.oakDark, 0, h, -0.2);

@@ -11,11 +11,15 @@ loader.setMeshoptDecoder(MeshoptDecoder);
 const cache = new Map();
 const ROOMS_OF = new Map();                // nom du modèle -> pièces qui l'utilisent
 export function modelRoom(id) { curRoom = id; } let curRoom = null;
-const note = name => { if (curRoom) (ROOMS_OF.get(name) || ROOMS_OF.set(name, new Set()).get(name)).add(curRoom); };
+const note = name => (ROOMS_OF.get(name) || ROOMS_OF.set(name, new Set()).get(name)).add(curRoom || 'ext');
+const SETTLED = new Set();                 // modèles arrivés (ou en erreur) : leurs copies sont en place
 const queue = [];
 let active = 0;
-const MAX = 4;
-export const MODELS = { total: 0, done: 0, onLoad: null, onProgress: null, instanced: 0, errors: [], asked: [], prefer: null };
+const MAX = 6;
+export const MODELS = { total: 0, done: 0, onLoad: null, onProgress: null, instanced: 0, errors: [], asked: [], prefer: [] };
+// nombre de modèles d'une pièce ('ext' : dehors) encore en route : la vue attend qu'il tombe à zéro (voir waitRoom, main.js)
+MODELS.pending = id => { let n = 0; for (const [k, s] of ROOMS_OF) if (s.has(id) && !SETTLED.has(k)) n++; return n; };
+const rank = name => { const s = ROOMS_OF.get(name), k = s ? MODELS.prefer.findIndex(id => s.has(id)) : -1; return k < 0 ? 1e3 : k; };
 // une erreur de chargement n'est plus avalée : elle est affichée dans la console et relevée par tests/objets.mjs
 function fail(name, e) { MODELS.errors.push({ name, msg: String(e?.message || e) }); console.error('modèle non affiché :', name, e); }
 
@@ -54,8 +58,9 @@ function prepare(g, name) {
 function pump() {
   if (KTX.loader) loader.setKTX2Loader(KTX.loader);
   while (active < MAX && queue.length) {
-    // les modèles de la pièce où l'on se trouve d'abord (MODELS.prefer : identifiant de pièce), puis le reste dans l'ordre
-    let k = MODELS.prefer ? queue.findIndex(j => ROOMS_OF.get(j.name)?.has(MODELS.prefer)) : -1; if (k < 0) k = 0;
+    // d'abord la pièce où l'on se trouve, puis ses voisines et les prochains arrêts de la visite (MODELS.prefer, par ordre
+    // de priorité), puis le reste dans l'ordre
+    let k = 0, best = 1e9; queue.forEach((j, i) => { const r = rank(j.name); if (r < best) { best = r; k = i; } });
     const job = queue.splice(k, 1)[0]; active++;
     const useKtx = KTX.on && KTX.loader && !(manifest && manifest[job.name]);
     const first = useKtx ? loader.loadAsync(`assets/models/ktx2/${job.name}.glb`).then(g => { KTX.used++; return g; })
@@ -63,7 +68,7 @@ function pump() {
       : loader.loadAsync(urlOf(job.name)).catch(() => loader.loadAsync(`assets/models/ktx2/${job.name}.glb`));
     first.then(g => job.res(prepare(g, job.name)))
       .catch(e => { console.warn('modèle', job.name, e); job.rej(e); })
-      .finally(() => { active--; pump(); });
+      .finally(() => { SETTLED.add(job.name); active--; pump(); });
   }
 }
 export function loadModel(name, priority = false) {
@@ -107,7 +112,7 @@ const topOf = o => { if (MODELS.perf4) for (let q = o; q; q = q.parent) if (q.na
 // tri (passe 4) ne compte pas : avant, ses copies étaient perdues pour toujours (chaises de la cuisine absentes).
 const deleted = o => { for (; o; o = o.parent) if (o.userData.item) return !o.visible; return false; };
 export function modelInst(g, name, o = {}) {
-  MODELS.total++; note(name); MODELS.asked.push({ g, name, inst: true }); MODELS.onProgress?.();
+  MODELS.total++; note(name); MODELS.asked.push({ g, name, inst: true, o }); MODELS.onProgress?.();
   let e = INST.get(name);
   if (!e) {
     e = { list: [] }; INST.set(name, e);
