@@ -5,7 +5,7 @@ import { MAT } from './tex.js';
 import { B, Bf, Bs, C, S, R, mesh, compact, archPath } from './geo.js';
 
 // ---------- petit constructeur de surfaces ----------
-export class Shell3 {
+class Shell3 {
   // peinture : u = ombre propre du point (creux des moulures), lue dans la rampe MAT.trim.map ; sinon (real) UV en mètres
   constructor(real = false) { this.p = []; this.n = []; this.t = []; this.real = real; }
   tri(a, b, c, N, S) { [a, b, c].forEach((v, q) => { this.p.push(...v); this.n.push(...N); const [x, y, z] = v, [i, j, k] = N.map(Math.abs); this.t.push(...(!this.real ? [S[q], 0.5] : j > i && j > k ? [x, z] : i > k ? [z, y] : [x, y])); }); }
