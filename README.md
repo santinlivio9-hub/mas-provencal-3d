@@ -28,7 +28,9 @@ En ligne : https://santinlivio9-hub.github.io/mas-provencal-3d/
 - **Rendu** : définition jamais sous la résolution de l'écran, ×2 dès que l'image est immobile (netteté au repos) ; enduits, plafonds et poutres aux couleurs calmées ; brume sur les collines lointaines ; grappes de glycine en fleurs ; feu de cheminée discret le jour ; éclairage intérieur précalculé dans Blender (soleil, ciel, rebonds, lampes ; jour et soir fondus selon l'heure), ombres de contact sous les meubles et les modèles posés au sol (qualité standard), sols en parquet et pierre claire légèrement réfléchissants, vitrages côté soleil légèrement surexposés (suivent l'heure), cyprès en cartes alpha, lavande en touffes, herbe en relief qui ondule au vent (qualité haute, en visite), mobilier détaillé. Rendu « photo » (passe 3) : tone mapping AgX étalonné, exposition plus forte à l'intérieur avec adaptation douce (~1,5 s) en entrant et en sortant (les fenêtres blanchissent légèrement), enduit à la chaux blanc cassé chaud au relief léger, sauge / terracotta / lavande désaturées, rugosité texturée sur tous les matériaux unis, parquet légèrement réfléchissant, verre à reflet d'environnement (Fresnel), velours (sheen) sur les tissus, métaux PBR (laiton, acier, fer), voilages translucides au salon, dans les chambres et au gym, spots encastrés (cuisine, salon, couloir) allumés le soir, grain et vignettage légers (CSS, sans coût GPU), profondeur de champ légère en visite guidée (qualité haute uniquement).
 - **Objets adoucis** (passe 4) : toutes les boîtes visibles (meubles, menuiseries, rebords) ont des arêtes arrondies jusqu'à 2 cm (au plus 30 % de l'épaisseur ; arêtes vives gardées sous 1,5 cm) ; canapés à accoudoirs roulés et coussins bombés ; deux modèles Poly Haven (CC0) qui collent au style, simplifiés et en KTX2 : fauteuil Louis XV *GreenChair_01* (suite parentale, chambre d'amis) et banquette gustavienne *painted_wooden_sofa* (mezzanine) ; portes intérieures à deux panneaux moulurés par face et béquilles coudées en laiton ; fenêtres à profils chanfreinés et crémone en laiton côté intérieur ; abat-jour diffusants (émission douce dans la trame du tissu, halo par le bloom en qualité haute). Enduit, joints de pierre et parquet gardent leurs cartes de normales photo (Poly Haven, 512 px en KTX2).
 - **Performance** : textures KTX2 (repli WebP automatique), ombres légères en visite (1024 px sur mobile, zone ~12 m, recalculées après 2 m de déplacement, jamais sous terre), 4 lumières ponctuelles fixes déplacées sur les 4 lampes allumées les plus proches, mobilier affiché seulement sur le niveau courant à moins de 12 m, objets répétés en InstancedMesh (chaises, tabourets, plantes, livres, oliviers), petits objets sans ombre portée, modèles décoratifs lourds simplifiés, cyprès lointains très légers, oliviers à deux niveaux de détail (le détaillé seulement en qualité haute). La qualité passe seule en « standard » si l'appareil rame.
-- **Stabilité (iPhone)** : tous les shaders sont compilés et les textures envoyées au GPU pendant l'écran de chargement (sous-sol compris) ; le nombre de lumières ne change jamais ; caméras de surveillance en images fixes (rendues au chargement, puis une vue toutes les 5 s seulement dans la salle de garde) ; affichage par niveau avec hystérésis dans l'escalier de cave ; en cas de perte du contexte WebGL, « Rechargement de la 3D… » puis retour dans la dernière pièce visitée.
+- **Stabilité (iPhone)** : tous les shaders sont compilés et les textures envoyées au GPU pendant l'écran de chargement (sous-sol compris) ; le nombre de lumières ne change jamais ; caméras de surveillance en images fixes (rendues au chargement, puis une seule fois chacune en salle de garde si l'heure a changé ou si des modèles sont arrivés depuis) ; affichage par niveau avec hystérésis dans l'escalier de cave ; en cas de perte du contexte WebGL, « Rechargement de la 3D… » puis retour dans la dernière pièce visitée.
+- **Maison habitée** (passe 5) : murs en peinture mate unie (blanc chaud, un mur d'accent par pièce au plus), voilages à vrais plis, tableaux et affiches originaux dessinés au chargement (`js/decor.js`), coins lecture, chambres d'enfants à thème ; garage avec coupé noir, voiture sous bâche, quad et atelier ; bunker refait (`js/bunker.js`) : mur vitré, vidéosurveillance, couchettes, kitchenette, pas de tir.
+- **Jardin** (passe 5, `js/garden.js`) : tout le feuillage en cartes alpha sur une seule planche (cyprès, fruitiers, lavande, arbustes, glycine, vigne), allée sinueuse bordée de pierre et de lavande, potager à quatre carrés, transats et parasols, caustiques légères, pool house équipé.
 - Les sauvegardes (`localStorage`, clés `mas-provencal-v1…`) restent compatibles avec les versions précédentes.
 
 ## Paramètres d'URL
@@ -78,6 +80,8 @@ BLENDER=/chemin/blender OIDN=/chemin/oidnDenoise TOKTX=/chemin/toktx tools/bake/
 
 Durée mesurée (4 cœurs, 64 échantillons) : export ~2 min (page comprise ~5 min), cuisson ~26 min par jeu (~55 s par pièce, ~15 s pour les petites), post-traitement ~2 min, soit **~1 h** au total (1 h 40 en passe 4, la machine faisant autre chose en même temps).
 
+Passe 5 : la scène compte 2,6 M de triangles d’obstacles ; les surfaces d’une pièce sont cuites en un seul objet (résultat identique, scène chargée une seule fois). Pour aller plus vite, lancer 3 pièces en parallèle avec un dossier `--out` par processus.
+
 Corrections de la passe 4 (phase 2) :
 - **teinte orangée** : lightmaps stockées linéaires, balance des blancs neutre et désaturation au post-traitement ; à comparer avec `?lm=0` ;
 - **coutures et bavures** : 8 px d'écart entre îlots d'UV (4 px de marge de chaque côté), dilatation de 16 px, un îlot par mur continu (les murs d'une pièce ne se touchent plus dans la carte), densité de texels égale sur tous les murs d'une même pièce, pas de mipmaps ; les fuites de lumière à travers les cloisons minces étaient dues aux mipmaps et aux îlots collés ;
@@ -86,6 +90,10 @@ Corrections de la passe 4 (phase 2) :
 - **sonde de lumière par pièce** : les meubles et modèles 3D reçoivent l'éclairement moyen précalculé de la pièce (une harmonique sphérique d'ordre 1 bâtie à partir du sol, du plafond et des quatre murs), en fondu d’environ 0,5 s en entrant ; la lumière hémisphérique du ciel est presque coupée à l'intérieur. Les ombres de contact restent sous les meubles.
 
 Pourquoi pas xatlas : les surfaces des pièces sont des boîtes ; un dépliage déterministe (sol, plafond, murs déroulés par côté, faces arrière dans une bande morte) donne des cartes sans recouvrement, calculées en ~10 ms au chargement, sans livrer de données d'UV.
+
+## Avant / après (passe 5)
+
+Captures 15 h, même cadrage, dans `docs/passe-5/` : [cuisine](docs/passe-5/01-cuisine.jpg) · [cave](docs/passe-5/02-cave.jpg) · [entrée](docs/passe-5/03-entree.jpg) · [chambre d'enfant 1](docs/passe-5/04-chambre-1.jpg) · [salon](docs/passe-5/05-salon.jpg) · [bureau](docs/passe-5/06-bureau.jpg) · [garage](docs/passe-5/07-garage.jpg) · [salle de garde](docs/passe-5/08-salle-de-garde.jpg) · [mezzanine](docs/passe-5/09-mezzanine.jpg) · [piscine](docs/passe-5/10-piscine.jpg) · [verger](docs/passe-5/11-verger.jpg) · [façade nord](docs/passe-5/12-facade-nord.jpg) · [allée](docs/passe-5/13-allee.jpg). « Avant » = commit 1aa2329.
 
 ## Avant / après (passe 4)
 
@@ -164,6 +172,14 @@ Ce qui a été fait :
 
 `?perf=0` revient au rendu d'avant (sans ces optimisations) pour comparer.
 
+Passe 5 : objets fixes du jardin et des toits fusionnés par matériau ; à plus de 7 m de la maison, les pièces sont remplacées par une masse sombre derrière les vitres (éclairée le soir) et les portes extérieures par un objet par matériau.
+
+À vérifier sur iPhone (passe 5), avec `?stats=1` :
+- images par seconde dans l'allée, au salon, à la cuisine, au garage, en salle de garde et à la piscine ;
+- en approchant de la maison (7 m), le passage de la masse sombre aux vraies pièces ne doit pas se remarquer ;
+- descente à la cave, puis bunker : pas de rechargement, images des caméras correctes ;
+- vitrine et écrans du bunker : pas de scintillement.
+
 À vérifier sur iPhone (passe 4) :
 - visite guidée complète avec `?stats=1` : au moins 45 i/s, noter le minimum et les pièces où ça baisse ; comparer avec `?perf=0` ;
 - pas de « pop » gênant quand les arbres passent en imposteurs (25 m) ni quand les petits objets apparaissent (6 m) ;
@@ -208,9 +224,12 @@ cd tests && npm install && npm run escalier
 # options : ALLERS=3 TOURS=1 BASE=http://localhost:8000
 ```
 
+`tests/objets.mjs` : parcourt la scène sans rendu et liste les modèles demandés mais absents, les objets sans appui (plus de 2 cm), les géométries qui traversent le mur d'une pièce voisine et les faces superposées. Les exceptions sont justifiées dans le fichier.
+
 ## Structure
 - `index.html` : interface · `css/ui.css` : système de design
-- `js/main.js` : rendu, navigation, interface · `vitrine.js` : intro vitrine · `ui.js` : panneaux, retour tactile, progression du chargement · `look.js` : maquette blanche et couleurs calmées · `tour.js` : visite guidée · `lightmap.js` : éclairage précalculé (lightmaps Blender) · `bakeexport.js` : export pour le précalcul · `veg.js` : cyprès, lavande, herbe · `ktx.js` : chargeur KTX2 · `house.js` : murs, toits, escaliers · `furn.js` : mobilier · `site.js` : jardin et paysage · `tex.js` : textures et matériaux · `models.js` : chargement des modèles 3D · `geo.js` : utilitaires
-- `assets/tex` : textures PBR (KTX2 + WebP) · `assets/hdr` : panorama d'éclairage · `assets/models` : modèles GLB (meshopt ; versions KTX2 dans `ktx2/`) · `assets/lightmaps` : éclairage précalculé (KTX2) · `tools/` : scripts de conversion et de précalcul (`tools/bake/`) · `docs/avant-apres` : captures avant / après
+- `js/main.js` : rendu, navigation, interface · `vitrine.js` : intro vitrine · `ui.js` : panneaux, retour tactile, progression du chargement · `look.js` : maquette blanche et couleurs calmées · `tour.js` : visite guidée · `lightmap.js` : éclairage précalculé (lightmaps Blender) · `bakeexport.js` : export pour le précalcul · `veg.js` : cyprès, lavande, herbe · `ktx.js` : chargeur KTX2 · `house.js` : murs, toits, escaliers · `furn.js` : mobilier · `site.js` : jardin et paysage · `tex.js` : textures et matériaux · `models.js` : chargement des modèles 3D · `geo.js` : utilitaires · `garden.js` : feuillages, allée, potager, mobilier de jardin · `decor.js` : décoration des pièces · `bunker.js` : bunker et pas de tir
+- `assets/tex` : textures PBR (KTX2 + WebP) · `assets/hdr` : panorama d'éclairage · `assets/models` : modèles GLB (meshopt ; versions KTX2 dans `ktx2/`) · `assets/lightmaps` : éclairage précalculé (KTX2) · `tools/` : scripts de conversion et de précalcul (`tools/bake/`) · `docs/avant-apres`, `docs/passe-5` : captures avant / après
+- `tools/import-model.mjs` : importe et allège un modèle brut · `tools/leger.mjs` : allège un modèle déjà compressé
 
 Three.js 0.160 et la police Cormorant Garamond (@fontsource) sont chargés depuis cdn.jsdelivr.net (voir `index.html`).

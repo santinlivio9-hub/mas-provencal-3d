@@ -165,11 +165,18 @@ for room in meta['rooms']:
             n = m2.node_tree.nodes.new('ShaderNodeTexImage'); n.image = im
             for x in m2.node_tree.nodes: x.select = False
             n.select = True; m2.node_tree.nodes.active = n
+    # toutes les surfaces de la pièce cuites en un seul objet : Cycles ne charge la scène qu'une fois (au lieu d'une fois par surface)
     bpy.ops.object.select_all(action='DESELECT')
-    for ob in obs: ob.select_set(True)
-    bpy.context.view_layer.objects.active = obs[0]
+    dup = []
+    for ob in obs:
+        d = ob.copy(); d.data = ob.data.copy(); sc.collection.objects.link(d); d.data.uv_layers[0].name = 'lm'; dup.append(d); d.select_set(True); ob.hide_render = True
+    bpy.context.view_layer.objects.active = dup[0]
+    if len(dup) > 1: bpy.ops.object.join()
+    one = bpy.context.view_layer.objects.active; one.data.uv_layers.active_index = 0; one.data.uv_layers[0].active_render = True
     # sans marge : Blender cuit les objets un par un, et la marge de l'un écraserait les texels déjà cuits du voisin
     bpy.ops.object.bake(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'}, margin=0, use_clear=False)
+    bpy.data.objects.remove(one)
+    for ob in obs: ob.hide_render = False
     a = np.array(im.pixels[:], dtype=np.float32).reshape(S, S, 4)[..., :3]
     # masque des îles (texels écrits) : sert au lissage par île de post.py
     np.save(os.path.join(OUT, 'raw', f'{rid}_mask.npy'), a[..., 0] >= 0)     # même sens de lignes que le PFM
