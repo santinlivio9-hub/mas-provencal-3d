@@ -704,6 +704,7 @@ export function buildFurniture(G) {
   item('sdei', 'wc', 23.3, 6.85, 180, toilet, { fixed: true });
 
   // ===== SOUS-SOL =====
+  item('cave', 'murets', 12.6, 10.7, 0, g => { for (const s of [-1, 1]) Bf(g, 2.6, 0.035, 0.15, MAT.calcaire, 0, 1.195, s * 1.235); }, { fixed: true });   // couronnement en pierre des murets, au pied de la voûte
   item('cave', 'casiers', 12.6, 11.8, 0, g => wineRacks(g, 2.3, 1.15), { fixed: true });
   item('cave', 'casiers', 12.6, 9.6, 180, g => wineRacks(g, 2.3, 1.15), { fixed: true });
   item('cave', 'casiers', 13.8, 9.8, 270, g => wineRacks(g, 0.6, 1.5), { fixed: true });
